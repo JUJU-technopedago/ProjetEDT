@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — Établissement</title>
+<style>
+/* Écran : page Établissement en onglets (Réglages, Types de cours, Salles, Professeurs, Jours fériés), puis le Sheet de la grille de disponibilités.
+   Spines applicables : EXPERIENCE.md › Information Architecture (deux pages de travail ; valeurs habituelles),
+   Component Patterns (Tableau des types de cours, Tableau des salles, Tableau des professeurs, Sélecteur de niveaux,
+   Grille de disponibilités, Barre d'onglets avec état), Interaction Primitives (tableaux de configuration), Flux 4.
+   DESIGN.md › Colors, Typography, Components. Les spines priment sur cette maquette. */
+:root{
+  --primary:#0F766E;--primary-fg:#fff;--ok:#15803D;--ok-s:#F0FDF4;--warn:#B45309;--warn-s:#FFFBEB;
+  --bg:#fff;--fg:#0A0A0A;--muted:#F5F5F5;--muted-fg:#737373;--border:#E5E5E5;--cell-border:#737373;
+  --font-display:'Aptos Display','Aptos','Segoe UI',system-ui,sans-serif;--font:'Aptos','Segoe UI',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#D4D4D4;font:14px/1.5 var(--font);color:var(--fg);padding:24px}
+.caption{max-width:1440px;margin:0 auto 8px;font-size:13px;color:#404040}
+.browser{max-width:1440px;margin:0 auto 40px;background:var(--bg);border-radius:8px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.chrome{height:36px;background:#EDEDED;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #DADADA}
+.dot{width:11px;height:11px;border-radius:50%;background:#C9C9C9}
+.url{margin-left:16px;flex:1;max-width:520px;height:22px;border-radius:4px;background:#fff;font-size:12px;color:#525252;display:flex;align-items:center;padding:0 10px}
+.app{display:flex;min-height:900px;position:relative}
+.sidebar{width:232px;flex:none;border-right:1px solid var(--border);background:#FAFAFA;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;border-bottom:1px solid var(--border);margin-bottom:12px}
+.logo{width:32px;height:32px;border-radius:6px;background:#E5E5E5;display:flex;align-items:center;justify-content:center;font-size:10px;color:#737373}
+.brand b{font:600 16px/1.3 var(--font-display)}
+.nav a{display:block;padding:6px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+.nav a.on{background:var(--primary);color:var(--primary-fg)}
+.content{flex:1;min-width:0;padding:24px;display:flex;gap:24px}
+.toc{width:200px;flex:none;position:sticky;top:0;align-self:flex-start}
+.toc a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--fg);text-decoration:none;font-size:13px}
+.toc a.on{background:var(--muted);font-weight:600}
+.toc .st{font-size:12px;width:16px;text-align:center}
+.st.ok{color:var(--ok)} .st.todo{color:var(--muted-fg)}
+.sections{flex:1;min-width:0}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin:0 0 16px}
+.tabs span{padding:8px 14px;color:var(--muted-fg);display:flex;flex-direction:column;line-height:1.3}
+.tabs span b{font-weight:500;color:var(--fg)}
+.tabs span small{font-size:11px;color:var(--muted-fg)}
+.tabs span.on{border-bottom:2px solid var(--primary)}
+.tabs span.on b{font-weight:600}
+.tabs .st{margin-right:6px}
+
+h1{font:600 22px/1.3 var(--font-display);margin:0 0 4px}
+.lead{color:var(--muted-fg);margin:0 0 20px;font-size:13px}
+section{border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:16px}
+h2{font:600 16px/1.4 var(--font-display);margin:0 0 10px;display:flex;align-items:center;gap:10px}
+h2 .sum{font:400 12px var(--font);color:var(--muted-fg)}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+.field label{display:block;font:500 12px/1.3 var(--font);color:#525252;margin-bottom:4px}
+.input{border:1px solid var(--border);border-radius:4px;padding:6px 10px;min-width:180px;background:#fff}
+table{width:100%;border-collapse:collapse;font:400 13px/1.4 var(--font)}
+th{text-align:left;font:500 12px/1.3 var(--font);color:#525252;padding:6px 8px;border-bottom:1px solid var(--border);background:#FAFAFA;white-space:nowrap}
+td{height:36px;padding:0 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+td.edit{box-shadow:inset 0 0 0 2px var(--primary);background:#fff}
+.num{font-variant-numeric:tabular-nums;font-weight:500}
+.days span{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border:1px solid var(--cell-border);border-radius:4px;font-size:11px;margin-right:2px}
+.days span.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+.coh.ok{color:var(--ok)} .coh.warn{color:var(--warn);font-weight:500}
+.lv{display:inline-block;font:500 12px/1 var(--font);padding:4px 7px;border-radius:9999px;border:1px dashed #A3A3A3;color:#A3A3A3;margin-right:2px}
+.lv.a{border:1px solid var(--primary);color:var(--primary)}
+.lv.p{border:1px solid var(--primary);background:var(--primary);color:#fff}
+.btn{font:500 13px var(--font);padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:#fff;color:var(--fg)}
+.btn.primary{background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+.add{color:var(--primary);font-weight:500;font-size:13px;padding:8px 8px 0;display:inline-block}
+.saved{font-size:11px;color:var(--ok)}
+.small{font-size:12px;color:var(--muted-fg)}
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,.25)}
+.sheet{position:absolute;top:0;right:0;bottom:0;width:640px;background:#fff;box-shadow:-8px 0 24px rgba(0,0,0,.15);padding:20px;display:flex;flex-direction:column}
+.sheet h3{font:600 16px/1.4 var(--font-display);margin:0}
+.grid{display:grid;grid-template-columns:56px repeat(6,1fr);font-size:11px;margin-top:12px;border-top:1px solid var(--cell-border)}
+.grid div{height:16px;border-right:1px solid #D4D4D4;border-bottom:1px solid #E5E5E5}
+.grid .h{border-bottom:1px solid var(--cell-border)}
+.grid .lab{border-right:1px solid var(--cell-border);color:var(--muted-fg);font-variant-numeric:tabular-nums;padding-right:4px;text-align:right;line-height:16px}
+.grid .hd{height:22px;font-weight:600;text-align:center;line-height:22px;border-bottom:1px solid var(--cell-border)}
+.grid .on{background:var(--primary)}
+.grid .ref{background:repeating-linear-gradient(45deg,#F0FDFA,#F0FDFA 3px,#fff 3px,#fff 6px)}
+.grid .on.ref{background:var(--primary)}
+.foot{margin-top:auto;display:flex;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--border)}
+.legend{display:flex;gap:16px;font-size:12px;color:#525252;margin-top:8px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:4px;border:1px solid var(--cell-border)}
+.note{max-width:1440px;margin:-28px auto 32px;font-size:12px;color:#525252}
+</style>
+</head>
+<body>
+
+<p class="caption"><b>État 1 : Établissement, onglet Professeurs.</b> Cinq onglets, chacun avec son état et un résumé. Tableau modifiable comme dans Excel (une cellule en édition, contour sarcelle).</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/etablissement?onglet=professeurs</span></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a href="#">Mois de planification</a><a class="on" href="#">Établissement</a></nav>
+    </aside>
+    <div class="content">
+      <div class="sections">
+        <h1>Établissement</h1>
+        <p class="lead">Ce qui ne change pas d'un mois à l'autre. Les valeurs des professeurs sont leurs valeurs habituelles : chaque mois les reprend et peut les ajuster.</p>
+
+        <div class="tabs" role="tablist">
+          <span role="tab"><b><span class="st ok">✓</span>Réglages</b><small>Alliance de Lyon · France</small></span>
+          <span role="tab"><b><span class="st ok">✓</span>Types de cours</b><small>2 types</small></span>
+          <span role="tab"><b><span class="st ok">✓</span>Salles</b><small>4 salles</small></span>
+          <span role="tab" class="on" aria-selected="true"><b><span class="st ok">✓</span>Professeurs</b><small>6 actifs</small></span>
+          <span role="tab"><b><span class="st ok">✓</span>Jours fériés</b><small>2027 · 12 dates</small></span>
+        </div>
+        <section>
+          <h2>Professeurs <span class="sum">6 actifs · ☐ Afficher les archivés</span></h2>
+          <table>
+            <thead><tr><th>Nom</th><th>Niveaux <span class="small">(1 clic : autorisé · 2 clics : préféré ★)</span></th><th>Volume habituel / mois</th><th>Disponibilités habituelles</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>Claire Bernard</td><td><span class="lv">A1</span><span class="lv">A2</span><span class="lv a">B1</span><span class="lv p">B2 ★</span><span class="lv a">C1</span><span class="lv">C2</span></td><td class="num">60 h</td><td>lun–ven 8 h–13 h · 25 h/sem. <button class="btn">Disponibilités</button></td><td class="small">⋯</td></tr>
+              <tr><td>Sophie Durand</td><td><span class="lv p">A1 ★</span><span class="lv a">A2</span><span class="lv">B1</span><span class="lv">B2</span><span class="lv">C1</span><span class="lv">C2</span></td><td class="num">60 h</td><td>lun–ven 9 h–12 h · 15 h/sem. <button class="btn">Disponibilités</button></td><td class="small">⋯</td></tr>
+              <tr><td>Karim Haddad</td><td><span class="lv">A1</span><span class="lv a">A2</span><span class="lv a">B1</span><span class="lv p">B2 ★</span><span class="lv">C1</span><span class="lv">C2</span></td><td class="edit num">32 h<span class="saved"> </span></td><td>mar, jeu 17 h–21 h · 8 h/sem. <button class="btn">Disponibilités</button></td><td class="small">⋯</td></tr>
+              <tr><td>Marc Lefèvre</td><td><span class="lv">A1</span><span class="lv a">A2</span><span class="lv p">B1 ★</span><span class="lv a">B2</span><span class="lv">C1</span><span class="lv">C2</span></td><td class="num">60 h</td><td>lun–ven 9 h–12 h · 15 h/sem. <button class="btn">Disponibilités</button></td><td class="saved">✓ Enregistré</td></tr>
+              <tr><td>Julie Moreau</td><td><span class="lv a">A1</span><span class="lv p">A2 ★</span><span class="lv">B1</span><span class="lv">B2</span><span class="lv a">C1</span><span class="lv">C2</span></td><td class="num">80 h</td><td>lun–ven 9 h–12 h, mar 18 h–20 h · 17 h/sem. <button class="btn">Disponibilités</button></td><td class="small">⋯</td></tr>
+              <tr><td>Thomas Petit</td><td><span class="lv p">A1 ★</span><span class="lv a">A2</span><span class="lv a">B1</span><span class="lv">B2</span><span class="lv">C1</span><span class="lv">C2</span></td><td class="num">40 h</td><td>mar, jeu 17 h–21 h · 8 h/sem. <button class="btn">Disponibilités</button></td><td class="small">⋯</td></tr>
+            </tbody>
+          </table>
+          <span class="add">+ Ajouter un professeur</span>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="caption"><b>État 2 : onglet Types de cours.</b> Chaque type porte ses horaires fixes sur la même ligne ; la colonne Cohérence se calcule en direct.</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/etablissement?onglet=types-de-cours</span></div>
+  <div class="app" style="min-height:0">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a href="#">Mois de planification</a><a class="on" href="#">Établissement</a></nav>
+    </aside>
+    <div class="content">
+      <div class="sections">
+        <h1>Établissement</h1>
+        <div class="tabs" role="tablist">
+          <span role="tab"><b><span class="st ok">✓</span>Réglages</b><small>Alliance de Lyon · France</small></span>
+          <span role="tab" class="on" aria-selected="true"><b><span class="st ok">✓</span>Types de cours</b><small>2 types</small></span>
+          <span role="tab"><b><span class="st ok">✓</span>Salles</b><small>4 salles</small></span>
+          <span role="tab"><b><span class="st ok">✓</span>Professeurs</b><small>6 actifs</small></span>
+          <span role="tab"><b><span class="st ok">✓</span>Jours fériés</b><small>2027 · 12 dates</small></span>
+        </div>
+        <section>
+          <h2>Types de cours et horaires <span class="sum">2 types</span></h2>
+          <table>
+            <thead><tr><th>Nom</th><th>Jours</th><th>Début</th><th>Fin</th><th>Durée de session</th><th>Volume par groupe</th><th>Cohérence</th></tr></thead>
+            <tbody>
+              <tr><td>Intensif matin</td><td class="days"><span class="on">L</span><span class="on">M</span><span class="on">M</span><span class="on">J</span><span class="on">V</span><span>S</span></td><td class="num">9 h 00</td><td class="num">12 h 00</td><td class="num">4 semaines</td><td class="num">60 h</td><td class="coh ok">✓ 60 h possibles</td></tr>
+              <tr><td>Cours du soir</td><td class="days"><span>L</span><span class="on">M</span><span>M</span><span class="on">J</span><span>V</span><span>S</span></td><td class="num">18 h 00</td><td class="num">20 h 00</td><td class="num">4 semaines</td><td class="num">16 h</td><td class="coh ok">✓ 16 h possibles</td></tr>
+            </tbody>
+          </table>
+          <span class="add">+ Ajouter un type de cours</span>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="caption"><b>État 3 : grille des disponibilités habituelles de Julie Moreau</b> (Sheet). Glisser pour cocher une plage. Les horaires des types de cours apparaissent en hachures comme repères.</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/etablissement?onglet=professeurs</span></div>
+  <div class="app" style="min-height:700px">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a href="#">Mois de planification</a><a class="on" href="#">Établissement</a></nav>
+    </aside>
+    <div class="content"><div class="sections"><h1>Établissement</h1></div></div>
+    <div class="overlay"></div>
+    <aside class="sheet" role="dialog" aria-label="Disponibilités habituelles de Julie Moreau">
+      <h3>Disponibilités habituelles · Julie Moreau</h3>
+      <div class="small">17 h par semaine · <a href="#" style="color:var(--primary)">Copier le lundi sur toute la semaine</a> · <a href="#" style="color:var(--primary)">Tout effacer</a></div>
+      <div class="grid" aria-label="Grille lundi à samedi, 7 h à 22 h, par 30 minutes">
+        <div class="hd lab"></div><div class="hd">lun</div><div class="hd">mar</div><div class="hd">mer</div><div class="hd">jeu</div><div class="hd">ven</div><div class="hd">sam</div>
+        <!-- 7 h à 22 h : 30 demi-heures. L'Intensif (9 h-12 h, lun-ven) et le Cours du soir (18 h-20 h, mar/jeu) en repère. -->
+        <div class="lab h">7 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">8 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">9 h</div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h"></div>
+        <div class="lab"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div></div>
+        <div class="lab h">10 h</div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h"></div>
+        <div class="lab"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div></div>
+        <div class="lab h">11 h</div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h on ref"></div><div class="h"></div>
+        <div class="lab"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div class="on ref"></div><div></div>
+        <div class="lab h">12 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">13 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">14 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">15 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">16 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">17 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">18 h</div><div class="h"></div><div class="h on ref"></div><div class="h"></div><div class="h ref"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div class="on ref"></div><div></div><div class="ref"></div><div></div><div></div>
+        <div class="lab h">19 h</div><div class="h"></div><div class="h on ref"></div><div class="h"></div><div class="h ref"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div class="on ref"></div><div></div><div class="ref"></div><div></div><div></div>
+        <div class="lab h">20 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        <div class="lab h">21 h</div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div><div class="h"></div>
+        <div class="lab"></div><div></div><div></div><div></div><div></div><div></div><div></div>
+      </div>
+      <div class="legend"><span><span class="sw" style="background:var(--primary);border-color:var(--primary)"></span>Disponible</span><span><span class="sw" style="background:repeating-linear-gradient(45deg,#F0FDFA,#F0FDFA 3px,#fff 3px,#fff 6px)"></span>Horaire d'un type de cours</span><span><span class="sw"></span>Non disponible</span></div>
+      <div class="foot"><span class="small">Valeurs habituelles : les mois déjà créés ne changent pas.</span><span style="flex:1"></span><button class="btn">Annuler</button><button class="btn primary">Enregistrer</button></div>
+    </aside>
+  </div>
+</div>
+<p class="note">Maquette d'illustration. Données fictives. Les spines (DESIGN.md, EXPERIENCE.md) priment en cas de divergence.</p>
+</body>
+</html>

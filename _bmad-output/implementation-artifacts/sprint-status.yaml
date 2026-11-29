@@ -1,0 +1,90 @@
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 11-29-2026 19:03
+last_updated: 11-29-2026 19:03
+project: emploi du temps
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+development_status:
+  epic-1: backlog
+  1-1-initialiser-le-dépôt-le-squelette-et-la-ci: backlog
+  1-2-se-connecter-avec-le-compte-unique: backlog
+  1-3-coquille-de-l-application-et-fondations-visuelles: backlog
+  1-4-mettre-l-application-en-ligne-en-https: backlog
+  1-5-sauvegarder-chaque-jour-et-savoir-restaurer: backlog
+  epic-1-retrospective: optional
+
+  epic-2: backlog
+  2-1-régler-l-établissement: backlog
+  2-2-gérer-les-salles: backlog
+  2-3-gérer-les-types-de-cours-et-leurs-horaires: backlog
+  2-4-gérer-les-professeurs-et-leurs-niveaux: backlog
+  2-5-saisir-les-disponibilités-habituelles-sur-une-grille: backlog
+  2-6-charger-et-corriger-les-jours-fériés: backlog
+  epic-2-retrospective: optional
+
+  epic-3: backlog
+  3-1-créer-un-mois-et-ses-sessions: backlog
+  3-2-composer-les-groupes-avec-des-noms-automatiques: backlog
+  3-3-ajuster-les-professeurs-pour-le-mois: backlog
+  3-4-saisir-les-absences-du-mois: backlog
+  3-5-calculer-les-séances-et-voir-celles-qu-un-férié-retire: backlog
+  3-6-choisir-le-mode-de-rattrapage: backlog
+  epic-3-retrospective: optional
+
+  epic-4: backlog
+  4-1-vérifier-tout-planning-contre-les-huit-règles: backlog
+  4-2-lancer-la-génération-et-suivre-le-calcul: backlog
+  4-3-retenir-le-meilleur-planning-selon-les-préférences: backlog
+  4-4-consulter-le-planning-dans-un-tableau-filtrable: backlog
+  4-5-être-prévenu-quand-les-données-changent-après-la-génération: backlog
+  4-6-voir-la-charge-de-chaque-professeur: backlog
+  epic-4-retrospective: optional
+
+  epic-5: backlog
+  5-1-exporter-le-planning-en-excel: backlog
+  5-2-exporter-le-planning-en-pdf: backlog
+  5-3-savoir-ce-qui-a-déjà-été-diffusé: backlog
+  5-4-aligner-la-mise-en-page-des-exports-sur-le-planning-excel-ac: backlog
+  epic-5-retrospective: optional
+
+  epic-6: backlog
+  6-1-lire-un-diagnostic-clair-et-minimal: backlog
+  6-2-suivre-une-piste-de-solution-et-relancer: backlog
+  epic-6-retrospective: optional
+
+  epic-7: backlog
+  7-1-changer-le-professeur-d-une-séance-ou-d-un-groupe: backlog
+  7-2-changer-la-salle-d-un-groupe: backlog
+  7-3-gérer-les-verrous-et-relancer-autour-d-eux: backlog
+  7-4-remplacer-un-professeur-absent: backlog
+  epic-7-retrospective: optional

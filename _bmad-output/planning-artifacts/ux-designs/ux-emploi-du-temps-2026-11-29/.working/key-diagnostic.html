@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — Diagnostic</title>
+<style>
+/* Écran : Mois › Diagnostic (génération infaisable), puis le Sheet ouvert par une piste.
+   Spines applicables : EXPERIENCE.md › Component Patterns (Carte de diagnostic), State Patterns (Infaisable),
+   Voice and Tone, Key Flows UJ-2 étapes 2-5. DESIGN.md › Colors (status-violation, locked),
+   Components (Carte de diagnostic). Les spines priment sur cette maquette. */
+:root{
+  --primary:#0F766E;--primary-fg:#fff;
+  --ok:#15803D;--ok-s:#F0FDF4;--warn:#B45309;--warn-s:#FFFBEB;
+  --viol:#B91C1C;--viol-s:#FEF2F2;--lock:#6D28D9;--lock-s:#F5F3FF;
+  --bg:#fff;--fg:#0A0A0A;--muted:#F5F5F5;--muted-fg:#737373;--border:#E5E5E5;
+  --font-display:'Aptos Display','Aptos','Segoe UI',system-ui,sans-serif;
+  --font:'Aptos','Segoe UI',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#D4D4D4;font:14px/1.5 var(--font);color:var(--fg);padding:24px}
+.caption{max-width:1280px;margin:0 auto 8px;font-size:13px;color:#404040}
+.browser{max-width:1280px;margin:0 auto 40px;background:var(--bg);border-radius:8px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.chrome{height:36px;background:#EDEDED;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #DADADA}
+.dot{width:11px;height:11px;border-radius:50%;background:#C9C9C9}
+.url{margin-left:16px;flex:1;max-width:520px;height:22px;border-radius:4px;background:#fff;font-size:12px;color:#525252;display:flex;align-items:center;padding:0 10px}
+.app{display:flex;min-height:640px;position:relative}
+.sidebar{width:232px;flex:none;border-right:1px solid var(--border);background:#FAFAFA;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;border-bottom:1px solid var(--border);margin-bottom:12px}
+.logo{width:32px;height:32px;border-radius:6px;background:#E5E5E5;display:flex;align-items:center;justify-content:center;font-size:10px;color:#737373}
+.brand b{font:600 16px/1.3 var(--font-display)}
+.navh{font:500 12px/1.3 var(--font);color:var(--muted-fg);padding:12px 8px 4px;text-transform:uppercase;letter-spacing:.04em}
+.nav a{display:block;padding:6px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+.nav a.on{background:var(--primary);color:var(--primary-fg)}
+.content{flex:1;min-width:0;padding:24px}
+.crumb{font-size:12px;color:var(--muted-fg)}
+.head{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+h1{font:600 22px/1.3 var(--font-display);margin:0}
+.status{font:500 12px/1.3 var(--font);padding:3px 10px;border-radius:9999px;background:var(--viol-s);color:var(--viol)}
+.spacer{flex:1}
+.btn{font:500 14px var(--font);padding:7px 14px;border-radius:6px;border:1px solid var(--border);background:#fff;color:var(--fg)}
+.btn.primary{background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+.btn[disabled]{opacity:.5}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.tabs span{padding:8px 12px;color:var(--muted-fg)}
+.tabs span.on{color:var(--fg);border-bottom:2px solid var(--primary);font-weight:600}
+.intro{margin:0 0 16px;color:#404040}
+.intro a{color:var(--primary)}
+.card{background:var(--viol-s);border:1px solid #FECACA;border-left:4px solid var(--viol);border-radius:8px;padding:16px 18px;max-width:760px}
+.card h2{font:600 14px/1.5 var(--font);margin:0 0 6px;color:var(--fg)}
+.card h2 .ico{color:var(--viol);margin-right:6px}
+.involved{font-size:13px;color:#404040;margin-bottom:12px}
+.involved a{color:var(--fg);text-decoration:underline;text-decoration-color:#A3A3A3}
+.rule{font-size:12px;color:var(--muted-fg);margin-left:6px;border-bottom:1px dotted #A3A3A3}
+.pistes{font:500 12px/1.3 var(--font);color:#525252;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.done{margin-top:12px;padding:10px 12px;border-radius:6px;background:var(--ok-s);color:var(--ok);font-weight:500;display:flex;align-items:center;gap:10px}
+.done .btn{margin-left:auto}
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,.25)}
+.sheet{position:absolute;top:0;right:0;bottom:0;width:400px;background:#fff;box-shadow:-8px 0 24px rgba(0,0,0,.15);padding:20px;display:flex;flex-direction:column}
+.sheet h2{font:600 16px/1.4 var(--font-display);margin:0}
+.sheet .sub{font-size:12px;color:var(--muted-fg);margin:2px 0 16px}
+.close{position:absolute;top:16px;right:16px;color:var(--muted-fg)}
+.field{font:500 12px/1.3 var(--font);color:#525252;margin:12px 0 6px}
+.lvls{display:flex;gap:6px;flex-wrap:wrap}
+.lvl{display:inline-flex;align-items:center;gap:6px;font:500 13px/1 var(--font);padding:6px 10px;border:1px solid var(--border);border-radius:9999px}
+.lvl.on{border-color:var(--primary);background:#F0FDFA}
+.lvl.focus{outline:2px solid var(--primary);outline-offset:2px}
+.hint{font-size:12px;color:var(--muted-fg);margin-top:8px}
+.list{border:1px solid var(--border);border-radius:6px}
+.list div{padding:8px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;font-size:13px}
+.list div:last-child{border-bottom:0}
+.list .sel{background:#F0FDFA;font-weight:600}
+.foot{margin-top:auto;display:flex;gap:8px;justify-content:flex-end;padding-top:16px;border-top:1px solid var(--border)}
+.small{font-size:12px;color:var(--muted-fg)}
+.note{max-width:1280px;margin:-28px auto 32px;font-size:12px;color:#525252}
+</style>
+</head>
+<body>
+
+<p class="caption"><b>État 1 : génération infaisable (UJ-2, étapes 2-3).</b> Une seule cause minimale, ses éléments en cause et trois pistes. Rien ne s'applique automatiquement.</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/mois/2027-03/diagnostic</span></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a class="on" href="#">Mois de planification</a><a href="#">Établissement</a></nav>
+    </aside>
+    <section class="content">
+      <div class="crumb">Mois de planification › Mars 2027</div>
+      <div class="head">
+        <h1>Planning de mars 2027</h1><span class="status">! Infaisable</span>
+        <span class="spacer"></span>
+        <button class="btn primary">Relancer la génération</button>
+        <button class="btn" disabled>Exporter</button>
+      </div>
+      <div class="tabs"><span>Groupes</span><span>Professeurs du mois</span><span>Fériés et rattrapages</span><span class="on">Diagnostic</span></div>
+      <p class="intro" role="alert">Aucun planning ne respecte toutes les règles. Lever la cause ci-dessous suffit à débloquer la génération. <a href="#">Voir le dernier planning conforme</a> (lecture seule).</p>
+
+      <div class="card">
+        <h2><span class="ico">!</span>Groupe C1.1, mardi 9 h–12 h : aucun professeur autorisé en C1 n'est disponible.<span class="rule" title="Niveaux autorisés (C-3) · Disponibilités (C-2)">Règles</span></h2>
+        <div class="involved">En cause : <a href="#">groupe C1.1</a> · <a href="#">séances du mardi (5)</a> · professeurs autorisés en C1 : <a href="#">Julie Moreau</a> (indisponible le mardi matin)</div>
+        <div class="pistes">Pistes</div>
+        <div class="actions">
+          <button class="btn">Autoriser le C1 pour un autre professeur</button>
+          <button class="btn">Rendre un professeur disponible le mardi</button>
+          <button class="btn">Retirer le groupe</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<p class="caption"><b>État 2 : piste « Autoriser le C1 pour un autre professeur » (UJ-2, étapes 4-5).</b> Le Sheet propose les professeurs disponibles le mardi matin. Après le choix de Claire, sa ligne s'ouvre directement sur ses niveaux. Après « Enregistrer », le Sheet se ferme et la carte affiche « Modification faite. Relancer la génération. »</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/mois/2027-03/diagnostic</span></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a class="on" href="#">Mois de planification</a><a href="#">Établissement</a></nav>
+    </aside>
+    <section class="content">
+      <div class="crumb">Mois de planification › Mars 2027</div>
+      <div class="head">
+        <h1>Planning de mars 2027</h1><span class="status">! Infaisable</span>
+        <span class="spacer"></span>
+        <button class="btn primary">Relancer la génération</button>
+      </div>
+      <div class="tabs"><span>Groupes</span><span>Professeurs du mois</span><span>Fériés et rattrapages</span><span class="on">Diagnostic</span></div>
+      <div class="card">
+        <h2><span class="ico">!</span>Groupe C1.1, mardi 9 h–12 h : aucun professeur autorisé en C1 n'est disponible.</h2>
+      </div>
+    </section>
+    <div class="overlay"></div>
+    <aside class="sheet" role="dialog" aria-label="Claire Bernard, niveaux autorisés">
+      <span class="close">✕</span>
+      <h2>Claire Bernard</h2>
+      <div class="sub">Établissement › Professeurs · ligne ouverte depuis le diagnostic</div>
+      <div class="field">Professeur choisi parmi les disponibles le mardi 9 h–12 h</div>
+      <div class="list">
+        <div class="sel"><span>Claire Bernard</span><span class="small">62 / 60 h</span></div>
+        <div><span>Thomas Petit</span><span class="small">40 / 40 h</span></div>
+        <div><span>Karim Haddad</span><span class="small">30 / 32 h</span></div>
+      </div>
+      <div class="field">Niveaux autorisés</div>
+      <div class="lvls">
+        <span class="lvl">☐ A1</span><span class="lvl">☐ A2</span><span class="lvl on">☑ B1</span><span class="lvl on">☑ B2 ★</span><span class="lvl on focus">☑ C1</span><span class="lvl">☐ C2</span>
+      </div>
+      <div class="hint">★ niveau préféré. Les niveaux préférés font partie des niveaux autorisés.</div>
+      <div class="foot"><button class="btn">Annuler</button><button class="btn primary">Enregistrer</button></div>
+    </aside>
+  </div>
+</div>
+<p class="note">Maquette d'illustration. Données fictives. Les spines (DESIGN.md, EXPERIENCE.md) priment en cas de divergence.</p>
+</body>
+</html>

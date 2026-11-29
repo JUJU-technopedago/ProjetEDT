@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — Configuration du mois</title>
+<style>
+/* Écran : un mois (mars 2027) en onglets : Groupes, Professeurs du mois, Fériés et rattrapages, Planning.
+   Spines applicables : EXPERIENCE.md › Information Architecture (valeurs habituelles et valeurs du mois),
+   Component Patterns (Barre d'onglets avec état, Liste des groupes, Tableau Professeurs du mois, Saisie d'absence,
+   Étape de rattrapage, Bouton Générer), Interaction Primitives (tableaux de configuration), UJ-1 étapes 2 à 6.
+   DESIGN.md › Colors, Typography, Components. Les spines priment sur cette maquette. */
+:root{
+  --primary:#0F766E;--primary-fg:#fff;--ok:#15803D;--ok-s:#F0FDF4;--warn:#B45309;--warn-s:#FFFBEB;
+  --viol:#B91C1C;--viol-s:#FEF2F2;--info:#1D4ED8;--info-s:#EFF6FF;
+  --bg:#fff;--fg:#0A0A0A;--muted:#F5F5F5;--muted-fg:#737373;--border:#E5E5E5;
+  --font-display:'Aptos Display','Aptos','Segoe UI',system-ui,sans-serif;--font:'Aptos','Segoe UI',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#D4D4D4;font:14px/1.5 var(--font);color:var(--fg);padding:24px}
+.caption{max-width:1440px;margin:0 auto 8px;font-size:13px;color:#404040}
+.browser{max-width:1440px;margin:0 auto 40px;background:var(--bg);border-radius:8px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.chrome{height:36px;background:#EDEDED;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #DADADA}
+.dot{width:11px;height:11px;border-radius:50%;background:#C9C9C9}
+.url{margin-left:16px;flex:1;max-width:520px;height:22px;border-radius:4px;background:#fff;font-size:12px;color:#525252;display:flex;align-items:center;padding:0 10px}
+.app{display:flex}
+.sidebar{width:232px;flex:none;border-right:1px solid var(--border);background:#FAFAFA;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;border-bottom:1px solid var(--border);margin-bottom:12px}
+.logo{width:32px;height:32px;border-radius:6px;background:#E5E5E5;display:flex;align-items:center;justify-content:center;font-size:10px;color:#737373}
+.brand b{font:600 16px/1.3 var(--font-display)}
+.nav a{display:block;padding:6px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+.nav a.on{background:var(--primary);color:var(--primary-fg)}
+.content{flex:1;min-width:0;padding:24px}
+.crumb{font-size:12px;color:var(--muted-fg)}
+.head{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+h1{font:600 22px/1.3 var(--font-display);margin:0}
+.status{font:500 12px/1.3 var(--font);padding:3px 10px;border-radius:9999px;background:var(--muted);color:var(--muted-fg)}
+.spacer{flex:1}
+.btn{font:500 13px var(--font);padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:#fff;color:var(--fg)}
+.btn.primary{background:var(--primary);color:var(--primary-fg);border-color:var(--primary);font-size:14px;padding:7px 14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:0}
+.tabs span{padding:8px 12px;color:var(--muted-fg)}
+.tabs span.on{color:var(--fg);border-bottom:2px solid var(--primary);font-weight:600}
+.mtabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin:0 0 16px}
+.mtabs span{padding:8px 14px;display:flex;flex-direction:column;line-height:1.3}
+.mtabs span b{font-weight:500}
+.mtabs span small{font-size:11px;color:var(--muted-fg)}
+.mtabs span.on{border-bottom:2px solid var(--primary)}
+.mtabs span.on b{font-weight:600}
+.mtabs .i{font-weight:700;margin-right:6px}
+.mtabs .ok{color:var(--ok)} .mtabs .warn{color:var(--warn)} .mtabs .todo{color:var(--muted-fg)}
+.progress{position:sticky;top:0;background:#fff;display:flex;gap:8px;padding:12px 0;border-bottom:1px solid var(--border);margin-bottom:16px;z-index:1}
+.step{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px}
+.step b{font-weight:600}
+.step .i{font-weight:700;width:16px;text-align:center}
+.step.ok .i{color:var(--ok)} .step.warn .i{color:var(--warn)} .step.todo .i{color:var(--muted-fg)}
+.step.warn{border-color:#FCD34D;background:var(--warn-s)}
+.step small{display:block;color:var(--muted-fg);font-size:12px}
+section{border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:16px}
+h2{font:600 16px/1.4 var(--font-display);margin:0 0 10px;display:flex;align-items:center;gap:10px}
+h2 .n{display:inline-flex;width:22px;height:22px;border-radius:9999px;background:var(--muted);font:600 12px/22px var(--font);justify-content:center}
+h2 .sum{font:400 12px var(--font);color:var(--muted-fg)}
+.sessions{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.sess{border:1px solid var(--border);border-radius:6px;padding:12px}
+.sess h3{font:600 14px var(--font);margin:0}
+.sess .meta{font-size:12px;color:var(--muted-fg);margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font:400 13px/1.4 var(--font)}
+th{text-align:left;font:500 12px/1.3 var(--font);color:#525252;padding:6px 8px;border-bottom:1px solid var(--border);background:#FAFAFA;white-space:nowrap}
+td{height:34px;padding:0 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr.new{background:#F0FDFA}
+tr.new td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
+.num{font-variant-numeric:tabular-nums;font-weight:500}
+.lvl{display:inline-block;font:500 12px/1 var(--font);padding:3px 7px;border:1px solid var(--border);border-radius:9999px}
+.quick{display:flex;gap:4px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted-fg)}
+.quick span.q{font:500 12px var(--font);padding:3px 8px;border:1px solid var(--primary);color:var(--primary);border-radius:9999px}
+.mod{font:500 11px/1 var(--font);color:var(--info);background:var(--info-s);border-radius:4px;padding:2px 6px;margin-left:6px}
+.reset{font-size:11px;color:var(--primary);margin-left:6px}
+.warnrow td{background:var(--warn-s)}
+.warntxt{color:var(--warn);font-weight:500}
+.toggle{display:inline-block;width:28px;height:16px;border-radius:9999px;background:var(--primary);position:relative;vertical-align:-3px}
+.toggle::after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:9999px;background:var(--muted);margin-right:4px}
+.add{color:var(--primary);font-weight:500;font-size:13px}
+.ok{color:var(--ok)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.seg span{padding:3px 10px;font-size:12px;border-right:1px solid var(--border)}
+.seg span:last-child{border-right:0}
+.seg span.on{background:var(--primary);color:#fff;font-weight:600}
+.gen{display:flex;align-items:center;gap:16px}
+.small{font-size:12px;color:var(--muted-fg)}
+.note{max-width:1440px;margin:-28px auto 32px;font-size:12px;color:#525252}
+</style>
+</head>
+<body>
+
+<p class="caption"><b>État 1 : onglet Groupes</b> (UJ-1, étapes 2-3). Groupes repris de février ; « + A1 » ajoute A1.3, nommé automatiquement. Le bouton Générer reste dans l'en-tête, visible depuis tous les onglets.</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/mois/2027-03/groupes</span></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a class="on" href="#">Mois de planification</a><a href="#">Établissement</a></nav>
+    </aside>
+    <section class="content" style="border:0;border-radius:0;margin:0">
+      <div class="crumb">Mois de planification › Mars 2027</div>
+      <div class="head"><h1>Mars 2027</h1><span class="status">En préparation</span><span class="spacer"></span><span class="small">1 point à vérifier, non bloquant</span><button class="btn primary">Générer le planning</button></div>
+      <div class="mtabs" role="tablist">
+        <span role="tab" class="on" aria-selected="true"><b><span class="i ok">✓</span>Groupes</b><small>2 sessions · 9 groupes</small></span>
+        <span role="tab"><b><span class="i warn">!</span>Professeurs du mois</b><small>6 professeurs · 1 à vérifier</small></span>
+        <span role="tab"><b><span class="i ok">✓</span>Fériés et rattrapages</b><small>1 férié · rattrapé en totalité</small></span>
+        <span role="tab"><b><span class="i todo">○</span>Planning</b><small>Pas encore généré</small></span>
+      </div>
+      <section>
+        <h2>Sessions et groupes <span class="sum">groupes repris de février</span></h2>
+        <div class="sessions">
+          <div class="sess">
+            <h3>Intensif matin · mars 2027</h3>
+            <div class="meta">lun–ven 9 h–12 h · du lundi 1er au vendredi 26 mars · 60 h par groupe</div>
+            <table>
+              <thead><tr><th>Groupe</th><th>Niveau</th><th></th></tr></thead>
+              <tbody>
+                <tr><td>A1.1</td><td><span class="lvl">A1</span></td><td class="small">⋯</td></tr>
+                <tr><td>A2.1</td><td><span class="lvl">A2</span></td><td class="small">⋯</td></tr>
+                <tr><td>B1.1</td><td><span class="lvl">B1</span></td><td class="small">⋯</td></tr>
+                <tr><td>B2.1</td><td><span class="lvl">B2</span></td><td class="small">⋯</td></tr>
+              </tbody>
+            </table>
+            <div class="quick">Ajouter : <span class="q">+ A1</span><span class="q">+ A2</span><span class="q">+ B1</span><span class="q">+ B2</span><span class="q">+ C1</span><span class="q">+ C2</span></div>
+          </div>
+          <div class="sess">
+            <h3>Cours du soir · mars 2027</h3>
+            <div class="meta">mar, jeu 18 h–20 h · du mardi 2 au jeudi 25 mars · 16 h par groupe</div>
+            <table>
+              <thead><tr><th>Groupe</th><th>Niveau</th><th></th></tr></thead>
+              <tbody>
+                <tr><td>A1.2</td><td><span class="lvl">A1</span></td><td class="small">⋯</td></tr>
+                <tr><td>A2.2</td><td><span class="lvl">A2</span></td><td class="small">⋯</td></tr>
+                <tr><td>B1.2</td><td><span class="lvl">B1</span></td><td class="small">⋯</td></tr>
+                <tr><td>B2.2</td><td><span class="lvl">B2</span></td><td class="small">⋯</td></tr>
+                <tr class="new"><td>A1.3 <span class="small">(nom proposé, modifiable)</span></td><td><span class="lvl">A1</span></td><td class="ok small">✓ Enregistré · Annuler</td></tr>
+              </tbody>
+            </table>
+            <div class="quick">Ajouter : <span class="q">+ A1</span><span class="q">+ A2</span><span class="q">+ B1</span><span class="q">+ B2</span><span class="q">+ C1</span><span class="q">+ C2</span></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </div>
+</div>
+
+<p class="caption"><b>État 2 : onglet Professeurs du mois</b> (UJ-1, étape 4). Valeurs habituelles reprises et ajustées pour mars ; alerte non bloquante pour Thomas.</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/mois/2027-03/professeurs</span></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a class="on" href="#">Mois de planification</a><a href="#">Établissement</a></nav>
+    </aside>
+    <section class="content" style="border:0;border-radius:0;margin:0">
+      <div class="crumb">Mois de planification › Mars 2027</div>
+      <div class="head"><h1>Mars 2027</h1><span class="status">En préparation</span><span class="spacer"></span><span class="small">1 point à vérifier, non bloquant</span><button class="btn primary">Générer le planning</button></div>
+      <div class="mtabs" role="tablist">
+        <span role="tab"><b><span class="i ok">✓</span>Groupes</b><small>2 sessions · 9 groupes</small></span>
+        <span role="tab" class="on" aria-selected="true"><b><span class="i warn">!</span>Professeurs du mois</b><small>6 professeurs · 1 à vérifier</small></span>
+        <span role="tab"><b><span class="i ok">✓</span>Fériés et rattrapages</b><small>1 férié · rattrapé en totalité</small></span>
+        <span role="tab"><b><span class="i todo">○</span>Planning</b><small>Pas encore généré</small></span>
+      </div>
+      <section>
+        <h2>Professeurs du mois <span class="sum">repris des valeurs habituelles · les modifications ne valent que pour mars</span></h2>
+        <table>
+          <thead><tr><th>Ce mois-ci</th><th>Professeur</th><th>Volume du mois</th><th>Disponibilités du mois</th><th>Heures disponibles</th><th>Absences</th></tr></thead>
+          <tbody>
+            <tr><td><span class="toggle" aria-label="Actif ce mois-ci"></span></td><td>Claire Bernard</td><td class="num">60 h</td><td>lun–ven 8 h–13 h <button class="btn">Disponibilités</button></td><td class="num">110 h</td><td><span class="add">+ Absence</span></td></tr>
+            <tr><td><span class="toggle"></span></td><td>Sophie Durand</td><td class="num">60 h</td><td>lun–ven 9 h–12 h <button class="btn">Disponibilités</button></td><td class="num">63 h</td><td><span class="chip">mer. 10 mars · journée</span><span class="add">+ Absence</span></td></tr>
+            <tr><td><span class="toggle"></span></td><td>Karim Haddad</td><td class="num">24 h<span class="mod">modifié pour ce mois</span><span class="reset">Habituel : 32 h · Reprendre</span></td><td>mar, jeu 17 h–21 h <button class="btn">Disponibilités</button></td><td class="num">32 h</td><td><span class="add">+ Absence</span></td></tr>
+            <tr><td><span class="toggle"></span></td><td>Marc Lefèvre</td><td class="num">60 h</td><td>lun–ven 9 h–12 h <button class="btn">Disponibilités</button></td><td class="num">66 h</td><td><span class="add">+ Absence</span></td></tr>
+            <tr><td><span class="toggle"></span></td><td>Julie Moreau</td><td class="num">80 h</td><td>lun–ven 9 h–12 h, mar et jeu 18 h–20 h<span class="mod">modifié pour ce mois</span> <button class="btn">Disponibilités</button></td><td class="num">82 h</td><td><span class="add">+ Absence</span></td></tr>
+            <tr class="warnrow"><td><span class="toggle"></span></td><td>Thomas Petit</td><td class="num">40 h</td><td>mar, jeu 17 h–21 h <button class="btn">Disponibilités</button></td><td class="num warntxt">! 32 h disponibles pour 40 h prévues</td><td><span class="add">+ Absence</span></td></tr>
+          </tbody>
+        </table>
+        <p class="small">Heures disponibles : sur le mois, jours fériés et absences déduits. Les valeurs habituelles se modifient sur la page Établissement.</p>
+      </section>
+    </section>
+  </div>
+</div>
+
+<p class="caption"><b>État 3 : onglet Fériés et rattrapages</b> (UJ-1, étape 5). Un seul bouton applique le même mode à tous les groupes touchés.</p>
+<div class="browser">
+  <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">emploidutemps.exemple.eu/mois/2027-03/rattrapages</span></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">logo</span><b>Alliance de Lyon</b></div>
+      <nav class="nav"><a class="on" href="#">Mois de planification</a><a href="#">Établissement</a></nav>
+    </aside>
+    <section class="content" style="border:0;border-radius:0;margin:0">
+      <div class="crumb">Mois de planification › Mars 2027</div>
+      <div class="head"><h1>Mars 2027</h1><span class="status">En préparation</span><span class="spacer"></span><span class="small">1 point à vérifier, non bloquant</span><button class="btn primary">Générer le planning</button></div>
+      <div class="mtabs" role="tablist">
+        <span role="tab"><b><span class="i ok">✓</span>Groupes</b><small>2 sessions · 9 groupes</small></span>
+        <span role="tab"><b><span class="i warn">!</span>Professeurs du mois</b><small>6 professeurs · 1 à vérifier</small></span>
+        <span role="tab" class="on" aria-selected="true"><b><span class="i ok">✓</span>Fériés et rattrapages</b><small>1 férié · rattrapé en totalité</small></span>
+        <span role="tab"><b><span class="i todo">○</span>Planning</b><small>Pas encore généré</small></span>
+      </div>
+      <section>
+        <h2>Jours fériés et rattrapages <span class="sum">source : calendrier.api.gouv.fr · consulté le 29 novembre 2026</span></h2>
+        <p style="margin:0 0 8px"><b>Jeudi 18 mars : férié</b> · 9 séances retirées. <span class="add">Appliquer « Par allongement » à tous les groupes touchés</span></p>
+        <table>
+          <thead><tr><th>Groupe</th><th>Session</th><th>Heures perdues</th><th>Mode de rattrapage</th><th>Résultat</th></tr></thead>
+          <tbody>
+            <tr><td>A1.1</td><td>Intensif matin</td><td class="num">3 h</td><td><span class="seg"><span>En fin de session</span><span class="on">Par allongement</span></span></td><td class="ok">✓ Rattrapé en totalité</td></tr>
+            <tr><td>A2.1</td><td>Intensif matin</td><td class="num">3 h</td><td><span class="seg"><span>En fin de session</span><span class="on">Par allongement</span></span></td><td class="ok">✓ Rattrapé en totalité</td></tr>
+            <tr><td>A1.2</td><td>Cours du soir</td><td class="num">2 h</td><td><span class="seg"><span>En fin de session</span><span class="on">Par allongement</span></span></td><td class="ok">✓ Rattrapé en totalité</td></tr>
+            <tr><td colspan="5" class="small">… 6 autres groupes, tous rattrapés en totalité</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </div>
+</div>
+
+<p class="note">Maquette d'illustration. Données fictives. Les spines (DESIGN.md, EXPERIENCE.md) priment en cas de divergence.</p>
+</body>
+</html>
