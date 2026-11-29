@@ -4,3 +4,18 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-1-initialiser-le-depot-le-squelette-et-la-ci.md`
   summary: Rendre les contrats import-linter `ortools` et `sqlalchemy` robustes aux nouveaux paquets (aujourd'hui, les modules sources sont listés à la main).
   evidence: Un nouveau paquet `edt.adapters.x` ou `edt.x` ne serait soumis à aucune interdiction ; à revoir à l'arrivée de SQLAlchemy (1.2) ou d'OR-Tools (4.2).
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
+  summary: Préparer la commercialisation : plusieurs utilisateurs et rôles, plusieurs établissements clients isolés, double authentification, récupération du mot de passe par courriel, journal d'audit des connexions.
+  evidence: Julien veut commercialiser le produit à terme (2026-11-29) ; le PRD V1 prévoit un seul compte et un seul établissement. Changement de périmètre à traiter par `/bmad-correct-course` (PRD, architecture, epics). La story 1.2 garde un schéma qui accepte plusieurs comptes.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
+  summary: Story 1.4 : embarquer les migrations dans le paquet (ou l'image) et résoudre `EDT_DATABASE_PATH` et les migrations sans chemin relatif aux sources ; déclarer Caddy comme proxy fiable (`X-Forwarded-For`) pour la limitation par IP ; vérifier que Caddy conserve `Host` (anti-CSRF) ; HSTS et CSP complète.
+  evidence: `engine.py` utilise `Path(__file__).parents[4] / "migrations"` et `config.py` `parents[2] / "data"` ; l'anti-CSRF compare `Origin` à `Host` ; la limitation lit l'adresse du client TCP.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
+  summary: `edt create-account --reset` : remplacer le mot de passe et supprimer les sessions dans une seule transaction.
+  evidence: Deux écritures séparées dans `AuthService.reset_password` ; une panne entre les deux laisse les anciennes sessions ouvertes.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
+  summary: Rendre le test « toute route /api exige une session » indépendant du schéma OpenAPI.
+  evidence: Le test parcourt `app.openapi()` ; une route `include_in_schema=False` y échapperait. FastAPI 0.165 ne liste pas les routes `/api` dans `app.routes`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
+  summary: Lire `X-Session-Expires-At` dans la SPA pour prévenir avant l'expiration et signaler les saisies non enregistrées (EXPERIENCE.md, « Session expirée »).
+  evidence: Le serveur envoie l'échéance, aucun code SPA ne la lit ; utile dès les premières saisies (epic 2).

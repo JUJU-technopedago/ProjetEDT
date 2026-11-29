@@ -6,11 +6,31 @@
       "checking": "Vérification…",
       "ok": "Serveur disponible",
       "unavailable": "Serveur indisponible"
+    },
+    "auth": {
+      "loginTitle": "Connexion",
+      "username": "Identifiant",
+      "password": "Mot de passe",
+      "submit": "Se connecter",
+      "submitting": "Connexion…",
+      "logout": "Se déconnecter",
+      "logoutFailed": "Déconnexion impossible. Réessayer.",
+      "checkingSession": "Vérification de la session…",
+      "sessionUnavailable": "Serveur indisponible. Réessayer plus tard.",
+      "loginUnavailable": "Connexion impossible. Réessayer.",
+      "signedInAs": "Connecté en tant que {username}"
     }
   },
   "codes": {
     "REQUETE_INVALIDE": "La requête est invalide.",
     "RESSOURCE_INTROUVABLE": "La ressource demandée est introuvable.",
-    "ERREUR_INTERNE": "Une erreur interne est survenue. Réessayer plus tard."
+    "ERREUR_INTERNE": "Une erreur interne est survenue. Réessayer plus tard.",
+    "IDENTIFIANTS_INCORRECTS": "Identifiant ou mot de passe incorrect",
+    "NON_AUTHENTIFIE": "Connexion requise.",
+    "SESSION_EXPIREE": "La session a expiré. Se reconnecter.",
+    "TROP_DE_TENTATIVES": "Trop de tentatives de connexion. Réessayer dans {wait_minutes} min.",
+    "ORIGINE_REFUSEE": "Requête refusée : origine non autorisée.",
+    "MOT_DE_PASSE_TROP_COURT": "Le mot de passe doit compter au moins {min_length} caractères.",
+    "MOT_DE_PASSE_TROP_COURANT": "Ce mot de passe est trop courant. En choisir un autre."
   }
 }

@@ -4,9 +4,15 @@ version = "0.1.0"
 description = "Serveur de l'application Emploi du temps"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "alembic~=1.20",
+    "argon2-cffi~=25.1",
     "fastapi~=0.165",
+    "sqlalchemy~=2.1",
     "uvicorn",
 ]
+
+[project.scripts]
+edt = "edt.cli:main"
 
 [dependency-groups]
 dev = [
@@ -51,23 +57,25 @@ forbidden_modules = ["edt.adapters"]
 [[tool.importlinter.contracts]]
 name = "fastapi seulement dans web"
 type = "forbidden"
-source_modules = ["edt.domain", "edt.application", "edt.adapters", "edt.config"]
+source_modules = ["edt.domain", "edt.application", "edt.adapters", "edt.config", "edt.cli"]
 forbidden_modules = ["fastapi", "starlette"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "sqlalchemy seulement dans adapters.db"
+name = "sqlalchemy et alembic seulement dans adapters.db"
 type = "forbidden"
 source_modules = [
     "edt.domain",
     "edt.application",
     "edt.web",
     "edt.config",
+    "edt.cli",
+    "edt.adapters.security",
     "edt.adapters.solver",
     "edt.adapters.holidays",
     "edt.adapters.exports",
 ]
-forbidden_modules = ["sqlalchemy"]
+forbidden_modules = ["sqlalchemy", "alembic"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -78,9 +86,28 @@ source_modules = [
     "edt.application",
     "edt.web",
     "edt.config",
+    "edt.cli",
     "edt.adapters.db",
+    "edt.adapters.security",
     "edt.adapters.holidays",
     "edt.adapters.exports",
 ]
 forbidden_modules = ["ortools"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "argon2 seulement dans adapters.security"
+type = "forbidden"
+source_modules = [
+    "edt.domain",
+    "edt.application",
+    "edt.web",
+    "edt.config",
+    "edt.cli",
+    "edt.adapters.db",
+    "edt.adapters.solver",
+    "edt.adapters.holidays",
+    "edt.adapters.exports",
+]
+forbidden_modules = ["argon2"]
 allow_indirect_imports = true

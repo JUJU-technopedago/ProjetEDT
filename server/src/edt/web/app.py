@@ -1,18 +1,34 @@
-"""Application FastAPI : routeur ``/api`` et format d'erreur ``{code, params, details}``."""
+"""Application FastAPI : routeur ``/api`` protégé et format d'erreur ``{code, params, details}``."""
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Literal
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import timedelta
+from typing import Literal
 
-from fastapi import APIRouter, FastAPI, Request
-from fastapi.encoders import jsonable_encoder
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from edt.adapters.db.engine import (
+    create_session_factory,
+    create_sqlite_engine,
+    upgrade_database,
+)
+from edt.adapters.db.repositories import SqlAccountRepository, SqlSessionRepository
+from edt.adapters.security.argon2 import Argon2idPasswordHasher
+from edt.application.auth import AuthService, SystemClock
+from edt.config import Settings, get_settings
 from edt.domain.codes import Code
+from edt.web import auth
+from edt.web.errors import ApiError, ErrorResponse, error_response
+from edt.web.security import SecurityMiddleware
+
+__all__ = ["ErrorResponse", "app", "create_app", "error_response", "router"]
 
 logger = logging.getLogger("edt")
 
@@ -23,30 +39,12 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
-class ErrorResponse(BaseModel):
-    """Format unique des erreurs renvoyées par l'API."""
-
-    code: str
-    params: dict[str, Any]
-    details: list[Any]
-
-
-def error_response(
-    status_code: int,
-    code: Code,
-    params: dict[str, Any] | None = None,
-    details: list[Any] | None = None,
-    headers: dict[str, str] | None = None,
-) -> JSONResponse:
-    body = ErrorResponse(code=code.value, params=params or {}, details=details or [])
-    return JSONResponse(
-        status_code=status_code, content=jsonable_encoder(body), headers=headers
-    )
-
-
+# Toutes les routes /api passent par require_session, sauf auth.PUBLIC_ROUTES.
 router = APIRouter(
     prefix="/api",
+    dependencies=[Depends(auth.require_session)],
     responses={
+        401: {"model": ErrorResponse},
         404: {"model": ErrorResponse},
         422: {"model": ErrorResponse},
         500: {"model": ErrorResponse},
@@ -57,6 +55,16 @@ router = APIRouter(
 @router.get("/health", response_model=HealthResponse, operation_id="get_health")
 def get_health() -> HealthResponse:
     return HealthResponse(status="ok")
+
+
+router.include_router(auth.router)
+
+
+async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
+    response = error_response(exc.status_code, exc.code, exc.params, headers=exc.headers)
+    if exc.clear_session_cookie:
+        auth.clear_session_cookie(response)
+    return response
 
 
 async def _http_exception_handler(
@@ -85,15 +93,41 @@ async def _unhandled_exception_handler(_request: Request, exc: Exception) -> JSO
     return error_response(500, Code.ERREUR_INTERNE)
 
 
-def create_app() -> FastAPI:
+def _lifespan(settings: Settings):  # noqa: ANN202
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        engine = create_sqlite_engine(settings.database_path)
+        upgrade_database(engine)
+        session_factory = create_session_factory(engine)
+        application.state.auth_service = AuthService(
+            accounts=SqlAccountRepository(session_factory),
+            sessions=SqlSessionRepository(session_factory),
+            hasher=Argon2idPasswordHasher(),
+            clock=SystemClock(),
+            session_ttl=timedelta(hours=settings.session_ttl_hours),
+        )
+        try:
+            yield
+        finally:
+            engine.dispose()
+
+    return lifespan
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    docs = settings.is_development
     application = FastAPI(
         title="Emploi du temps",
         version="0.1.0",
-        docs_url="/api/docs",
+        docs_url="/api/docs" if docs else None,
         redoc_url=None,
-        openapi_url="/api/openapi.json",
+        openapi_url="/api/openapi.json" if docs else None,
+        lifespan=_lifespan(settings),
     )
     application.include_router(router)
+    application.add_middleware(SecurityMiddleware)
+    application.add_exception_handler(ApiError, _api_error_handler)
     application.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     application.add_exception_handler(RequestValidationError, _validation_exception_handler)
     application.add_exception_handler(Exception, _unhandled_exception_handler)
