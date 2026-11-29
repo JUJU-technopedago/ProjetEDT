@@ -2,9 +2,10 @@
 title: 'Story 1.1 : Initialiser le dépôt, le squelette et la CI'
 type: 'chore'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
+baseline_commit: 'b7527235877c1ee04637c63ae36910d4a026b1a4' # arbre Git de l'état de départ (aucun commit encore) : git diff b7527235877c1ee04637c63ae36910d4a026b1a4
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
 ---
@@ -52,19 +53,19 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] racine -- supprimer `package.json`, `package-lock.json`, `node_modules/`, `Enter/`, `kaneo/`, `src/`, `docs/` (décision de Julien).
-- [ ] `.gitignore`, `.gitattributes` -- exclure `.env*`, `*.sqlite*`, `*.db`, `node_modules/`, `dist/`, `.venv/`, `__pycache__/`, `.pytest_cache/`, `_bmad/render/`, `.claude/settings.local.json` ; fins de ligne LF -- AC 1.
-- [ ] `.nvmrc`, `server/.python-version` -- `26` et `3.14`.
-- [ ] `i18n/fr.json` -- `{"app": {...}, "codes": {"REQUETE_INVALIDE": ..., "RESSOURCE_INTROUVABLE": ..., "ERREUR_INTERNE": ...}}`.
-- [ ] `server/pyproject.toml`, `server/uv.lock` -- paquet `edt` (layout `src/`), dépendances `fastapi~=0.165`, `uvicorn` ; dev : `pytest`, `httpx`, `import-linter~=2.17` ; contrats import-linter (couches `web` → `application` → `domain`, `adapters` → `domain` ; `fastapi` interdit hors `web`, `sqlalchemy` hors `adapters.db`, `ortools` hors `adapters.solver`).
-- [ ] `server/src/edt/{domain,application,adapters/{db,solver,holidays,exports},web}/__init__.py`, `config.py` -- squelette ; `config.py` lit les `EDT_*` une seule fois.
-- [ ] `server/src/edt/domain/codes.py` -- registre des codes (MAJUSCULES_SNAKE), source unique.
-- [ ] `server/src/edt/web/app.py` -- application FastAPI, routeur `/api`, `GET /api/health`, gestionnaires d'erreurs `{code, params, details}` ; `server/src/edt/web/openapi.py` écrit le schéma OpenAPI sur stdout.
-- [ ] `server/tests/` -- santé, erreurs 404/422, `domain/` sans import hors bibliothèque standard (AST + `sys.stdlib_module_names`), chaque code du registre présent dans `i18n/fr.json`.
-- [ ] `app/src/` -- `main.tsx`, `App.tsx` minimal (titre depuis le catalogue, état de `/api/health` via le client), `index.css` avec Tailwind 4 ; `app/src/api/client.ts` (openapi-fetch) et `schema.d.ts` généré.
-- [ ] `app/vite.config.ts` -- `@tailwindcss/vite`, proxy `/api` → `http://127.0.0.1:8000`, accès à `../i18n`.
-- [ ] `.github/workflows/ci.yml` -- sur push et pull_request : job serveur (setup-uv, `uv sync --locked`, pytest, `lint-imports`), job SPA (Node depuis `.nvmrc`, `npm ci`, oxlint, `tsc`), job contrat (régénération puis `git diff --exit-code app/src/api/schema.d.ts`).
-- [ ] `README.md` -- démarrage en dev (serveur, SPA, régénération du contrat).
+- [x] racine -- supprimer `package.json`, `package-lock.json`, `node_modules/`, `Enter/`, `kaneo/`, `src/`, `docs/` (décision de Julien).
+- [x] `.gitignore`, `.gitattributes` -- exclure `.env*`, `*.sqlite*`, `*.db`, `node_modules/`, `dist/`, `.venv/`, `__pycache__/`, `.pytest_cache/`, `_bmad/render/`, `.claude/settings.local.json` ; fins de ligne LF -- AC 1.
+- [x] `.nvmrc`, `server/.python-version` -- `26` et `3.14`.
+- [x] `i18n/fr.json` -- `{"app": {...}, "codes": {"REQUETE_INVALIDE": ..., "RESSOURCE_INTROUVABLE": ..., "ERREUR_INTERNE": ...}}`.
+- [x] `server/pyproject.toml`, `server/uv.lock` -- paquet `edt` (layout `src/`), dépendances `fastapi~=0.165`, `uvicorn` ; dev : `pytest`, `httpx`, `import-linter~=2.17` ; contrats import-linter (couches `web` → `application` → `domain`, `adapters` → `domain` ; `fastapi` interdit hors `web`, `sqlalchemy` hors `adapters.db`, `ortools` hors `adapters.solver`).
+- [x] `server/src/edt/{domain,application,adapters/{db,solver,holidays,exports},web}/__init__.py`, `config.py` -- squelette ; `config.py` lit les `EDT_*` une seule fois.
+- [x] `server/src/edt/domain/codes.py` -- registre des codes (MAJUSCULES_SNAKE), source unique.
+- [x] `server/src/edt/web/app.py` -- application FastAPI, routeur `/api`, `GET /api/health`, gestionnaires d'erreurs `{code, params, details}` ; `server/src/edt/web/openapi.py` écrit le schéma OpenAPI sur stdout.
+- [x] `server/tests/` -- santé, erreurs 404/422, `domain/` sans import hors bibliothèque standard (AST + `sys.stdlib_module_names`), chaque code du registre présent dans `i18n/fr.json`.
+- [x] `app/src/` -- `main.tsx`, `App.tsx` minimal (titre depuis le catalogue, état de `/api/health` via le client), `index.css` avec Tailwind 4 ; `app/src/api/client.ts` (openapi-fetch) et `schema.d.ts` généré.
+- [x] `app/vite.config.ts` -- `@tailwindcss/vite`, proxy `/api` → `http://127.0.0.1:8000`, accès à `../i18n`.
+- [x] `.github/workflows/ci.yml` -- sur push et pull_request : job serveur (setup-uv, `uv sync --locked`, pytest, `lint-imports`), job SPA (Node depuis `.nvmrc`, `npm ci`, oxlint, `tsc`), job contrat (régénération puis `git diff --exit-code app/src/api/schema.d.ts`).
+- [x] `README.md` -- démarrage en dev (serveur, SPA, régénération du contrat).
 
 **Acceptance Criteria:**
 - Given le dépôt dédié, when `git rev-parse --show-toplevel` est lancé dans le projet, then il renvoie `bmad project`, et `git -C C:\Users\User status` ne montre aucun fichier modifié par cette story.
@@ -84,6 +85,38 @@ Le registre de codes démarre avec les trois codes d'erreur génériques nécess
 
 ## Implementation Notes
 
+- import-linter : `include_external_packages = true` est requis pour interdire `fastapi`/`sqlalchemy`/`ortools` ; contrats supplémentaires : `domain`/`application` n'importent pas `adapters`, `adapters` n'importe ni `web` ni `application`.
+- `gen:api` écrit le schéma intermédiaire dans `server/openapi.json` (ignoré par Git), puis lance `npx -p openapi-typescript@7.13.0 -p typescript@5.9.3` (versions exactes pour un résultat stable).
+- Le routeur `/api` déclare `ErrorResponse` pour 404/422/500 : le contrat généré décrit le format `{code, params, details}`. Les 405 et autres 4xx renvoient aussi ce format (`REQUETE_INVALIDE`).
+- Proxy Vite avec `server.cors: false` ; `server.fs.allow` ouvre `../i18n`. Catalogue lu côté SPA via `app/src/i18n.ts` (`t('a.b')`, paramètres `{nom}`).
+- Vérifié sur un export propre de l'index (`git checkout-index`) : les trois lignes de Verification passent ; dérive du contrat et code sans texte font bien échouer la CI.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+| # | Source | Constat | Verdict | Preuve | Route |
+|---|---|---|---|---|---|
+| 1 | edge | `config.py` : défaut de `environment` faux avec `slots=True` | medium | Vérifié : `get_settings().environment` vaut `<member 'environment' ...>` | patch |
+| 2 | blind, edge, verif | Le gestionnaire HTTP perd `exc.headers` (405 sans `Allow`) | medium | Vérifié : `POST /api/health` → 405 sans `Allow` | patch |
+| 3 | verif, blind | Test 405 : ne vérifie que les clés, pas le code | medium | Le test compare `set(keys)` seulement | patch |
+| 4 | verif | Test « pas de CORS » sans en-tête `Origin` : aveugle | medium | CORSMiddleware n'agit qu'avec `Origin` ; aucun test n'en envoie | patch |
+| 5 | blind | README « Vérifications locales » : `cd app` échoue après `cd server` | low | Les trois lignes s'enchaînent dans le même shell | patch |
+| 6 | edge | Job contrat : `git diff` ignore un `schema.d.ts` non suivi | low | `git diff` ne voit pas les fichiers non suivis ; correction d'une ligne | patch |
+| 7 | blind | ` : ` codé en dur dans `App.tsx` hors catalogue | low | Contraire à « textes via `fr.json` » ; correction directe | patch |
+| 8 | blind, edge | Clés `codes.*` orphelines non détectées | low | Test à sens unique ; une assertion suffit | patch |
+| 9 | verif | Clés `app.*` de la SPA jamais vérifiées | medium | Aucun test côté SPA ; `t()` renvoie la clé | defer |
+| 10 | blind | Contrats import-linter `ortools`/`sqlalchemy` listés à la main : un nouveau paquet échappe | medium | Un `edt.adapters.x` futur n'est pas couvert | defer |
+| 11 | blind | Exception non gérée journalisée deux fois | low | Vérifié : Starlette relance après le gestionnaire ; à revoir avec les journaux JSON (1.4) | rejet (low) |
+| 12 | edge | 5xx HTTPException non journalisée / statut < 400 | low | Aucune route ne lève ces cas | rejet (low) |
+| 13 | edge | `t()` et clés du prototype (`constructor`, `__proto__`) | low | Clés internes, jamais saisies par l'utilisateur | rejet (low) |
+| 14 | blind, edge | Santé sans délai d'expiration ni nouvelle tentative | low | Page provisoire remplacée en 1.3 | rejet (low) |
+| 15 | blind | `gen:api` via `npx` hors lockfile | false | Imposé par AD-3 (TypeScript 5 isolé), versions exactes figées | rejet |
+| 16 | blind | Titre en double (`index.html` et `main.tsx`) | low | Les deux viennent du même texte ; sans effet | rejet (low) |
+| 17 | blind | CI Node 26 seulement, `engines` ≥ 22.12 | low | Choix de la spec (local 22, CI 26) | rejet (low) |
+| 18 | blind | CI lancée deux fois sur une PR interne | low | Le critère exige la CI sur toute branche poussée | rejet (low) |
+| 19 | blind | `config.py` inutilisé, `/api/docs` toujours exposé | low | Squelette ; exposition tranchée en 1.2 (Design Notes) | rejet (low) |
+| 20 | blind | 422 : `msg`, `ctx` supprimés ; 4xx tous `REQUETE_INVALIDE` | low | Codes dédiés ajoutés avec 1.2 (401) et 4.2 (409) | rejet (low) |
+| 21 | blind | `pydantic` non interdit dans `application` | false | AD-2 n'interdit que fastapi, sqlalchemy, ortools ; le domaine est couvert par le test de pureté | rejet |
+| 22 | edge | Test de pureté : niveau relatif trop profond ; `codes` non objet | low | Cas impossibles dans le code actuel | rejet (low) |
+| 23 | blind | `!.env.example` sans fichier ; pas de déploiement documenté | false | Aucun effet ; déploiement = story 1.4 | rejet |

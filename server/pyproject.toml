@@ -1,0 +1,86 @@
+[project]
+name = "edt"
+version = "0.1.0"
+description = "Serveur de l'application Emploi du temps"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi~=0.165",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "httpx",
+    "import-linter~=2.17",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.importlinter]
+root_package = "edt"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Couches hexagonales : web -> application -> domain"
+type = "layers"
+layers = [
+    "edt.web",
+    "edt.application",
+    "edt.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Les adaptateurs ne dépendent que du domaine"
+type = "forbidden"
+source_modules = ["edt.adapters"]
+forbidden_modules = ["edt.web", "edt.application"]
+
+[[tool.importlinter.contracts]]
+name = "Le domaine et l'application ignorent les adaptateurs"
+type = "forbidden"
+source_modules = ["edt.domain", "edt.application"]
+forbidden_modules = ["edt.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "fastapi seulement dans web"
+type = "forbidden"
+source_modules = ["edt.domain", "edt.application", "edt.adapters", "edt.config"]
+forbidden_modules = ["fastapi", "starlette"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "sqlalchemy seulement dans adapters.db"
+type = "forbidden"
+source_modules = [
+    "edt.domain",
+    "edt.application",
+    "edt.web",
+    "edt.config",
+    "edt.adapters.solver",
+    "edt.adapters.holidays",
+    "edt.adapters.exports",
+]
+forbidden_modules = ["sqlalchemy"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "ortools seulement dans adapters.solver"
+type = "forbidden"
+source_modules = [
+    "edt.domain",
+    "edt.application",
+    "edt.web",
+    "edt.config",
+    "edt.adapters.db",
+    "edt.adapters.holidays",
+    "edt.adapters.exports",
+]
+forbidden_modules = ["ortools"]
+allow_indirect_imports = true

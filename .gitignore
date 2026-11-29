@@ -1,0 +1,40 @@
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Bases de données
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+npm-debug.log*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.import_linter_cache/
+*.egg-info/
+
+# BMAD (cache généré)
+_bmad/render/
+
+# Éditeurs et système
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Schéma OpenAPI intermédiaire (gen:api)
+server/openapi.json

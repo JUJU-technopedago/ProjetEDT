@@ -1,5 +1,5 @@
 {
-  "name": "enter",
+  "name": "emploi-du-temps-app",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,20 +7,28 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "typecheck": "tsc -b",
+    "gen:api": "uv run --project ../server --locked python -m edt.web.openapi > ../server/openapi.json && npx --yes -p openapi-typescript@7.13.0 -p typescript@5.9.3 openapi-typescript ../server/openapi.json -o src/api/schema.d.ts",
     "preview": "vite preview"
   },
   "dependencies": {
     "lucide-react": "^1.84.0",
+    "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

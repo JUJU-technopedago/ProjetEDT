@@ -1,0 +1,16 @@
+{
+  "app": {
+    "title": "Emploi du temps",
+    "health": {
+      "label": "État du serveur : ",
+      "checking": "Vérification…",
+      "ok": "Serveur disponible",
+      "unavailable": "Serveur indisponible"
+    }
+  },
+  "codes": {
+    "REQUETE_INVALIDE": "La requête est invalide.",
+    "RESSOURCE_INTROUVABLE": "La ressource demandée est introuvable.",
+    "ERREUR_INTERNE": "Une erreur interne est survenue. Réessayer plus tard."
+  }
+}
