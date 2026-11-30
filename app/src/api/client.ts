@@ -24,6 +24,18 @@ export function isApiError(value: unknown): value is ApiError {
   )
 }
 
+/** Échec d'un appel à l'API, avec son statut HTTP (à lever dans les `mutationFn`). */
+export class ApiRequestError extends Error {
+  readonly status: number
+  readonly body: unknown
+
+  constructor(status: number, body: unknown = undefined) {
+    super(`api ${status}`)
+    this.status = status
+    this.body = body
+  }
+}
+
 type UnauthenticatedHandler = (code: string) => void
 
 /** Vrai pour l'écran de connexion (casse et « / » finaux ignorés). */

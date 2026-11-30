@@ -1,45 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { Route, Routes, useLocation, useNavigate } from 'react-router'
-import { api, isLoginPath, setUnauthenticatedHandler } from './api/client'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { isLoginPath, setUnauthenticatedHandler } from './api/client'
 import { LoginPage } from './features/auth/LoginPage'
-import { LogoutButton } from './features/auth/LogoutButton'
 import { RequireSession } from './features/auth/RequireSession'
 import { loginUrl } from './features/auth/next'
-import { useSession } from './features/auth/session'
-import { t } from './i18n'
-
-type HealthState = 'checking' | 'ok' | 'unavailable'
-
-/** Page d'accueil protégée (la coquille arrive avec la story 1.3). */
-function HomePage() {
-  const session = useSession()
-  const health = useQuery({
-    queryKey: ['health'],
-    queryFn: async () => {
-      const { data } = await api.GET('/api/health')
-      return data?.status === 'ok'
-    },
-    retry: false,
-  })
-  const state: HealthState = health.isPending ? 'checking' : health.data ? 'ok' : 'unavailable'
-
-  return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-4 p-6 font-sans">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">{t('app.title')}</h1>
-        <LogoutButton />
-      </div>
-      {session.data && <p>{t('app.auth.signedInAs', { username: session.data.username })}</p>}
-      <p>
-        <span className="font-medium">{t('app.health.label')}</span>
-        <span role="status" aria-live="polite" data-health={state}>
-          {t(`app.health.${state}`)}
-        </span>
-      </p>
-    </main>
-  )
-}
+import { EstablishmentPage } from './features/establishment/EstablishmentPage'
+import { MonthsPage } from './features/months/MonthsPage'
+import { AppLayout } from './features/shell/AppLayout'
+import { NotFoundPage } from './features/shell/NotFoundPage'
 
 /** Branche la redirection 401 de l'intercepteur sur le routeur. */
 function useUnauthenticatedRedirect() {
@@ -67,13 +36,18 @@ function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route
-        path="*"
+        path="/"
         element={
           <RequireSession>
-            <HomePage />
+            <AppLayout />
           </RequireSession>
         }
-      />
+      >
+        <Route index element={<Navigate to="/mois" replace />} />
+        <Route path="mois" element={<MonthsPage />} />
+        <Route path="etablissement" element={<EstablishmentPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
     </Routes>
   )
 }

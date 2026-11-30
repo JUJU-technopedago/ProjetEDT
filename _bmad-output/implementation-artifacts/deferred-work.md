@@ -19,3 +19,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
   summary: Lire `X-Session-Expires-At` dans la SPA pour prévenir avant l'expiration et signaler les saisies non enregistrées (EXPERIENCE.md, « Session expirée »).
   evidence: Le serveur envoie l'échéance, aucun code SPA ne la lit ; utile dès les premières saisies (epic 2).
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-coquille-de-l-application-et-fondations-visuelles.md`
+  summary: Gérer le focus et l'annonce lors d'une navigation interne (focus sur le `<h1>` ou `<main>`, ou annonce `aria-live` du titre de la page).
+  evidence: Après un clic dans la barre latérale, le focus reste sur le lien et rien n'est annoncé au lecteur d'écran ; l'UX ne tranche pas le motif. À décider avant les pages à onglets (epic 2).
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-coquille-de-l-application-et-fondations-visuelles.md`
+  summary: Tester le branchement réel de `createQueryClient()` et du `<Toaster />` dans `main.tsx` (par exemple via un composant `AppProviders` exporté, partagé par `main.tsx` et un test).
+  evidence: Aucun test n'importe `main.tsx` ; revenir à `new QueryClient()` ou retirer le `Toaster` ne casserait aucun test, et les Toasts « Annuler » et d'échec disparaîtraient en silence.

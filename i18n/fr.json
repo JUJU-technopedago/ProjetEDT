@@ -1,11 +1,47 @@
 {
   "app": {
     "title": "Emploi du temps",
-    "health": {
-      "label": "État du serveur : ",
-      "checking": "Vérification…",
-      "ok": "Serveur disponible",
-      "unavailable": "Serveur indisponible"
+    "shell": {
+      "skipToContent": "Aller au contenu",
+      "mainNav": "Navigation principale",
+      "brandUnconfigured": "Établissement non configuré",
+      "documentTitle": "{page} · {app}"
+    },
+    "nav": {
+      "months": "Mois de planification",
+      "establishment": "Établissement"
+    },
+    "pages": {
+      "months": {
+        "title": "Mois de planification",
+        "empty": "Aucun mois de planification."
+      },
+      "establishment": {
+        "title": "Établissement",
+        "empty": "L'établissement n'est pas encore configuré."
+      },
+      "notFound": {
+        "title": "Page introuvable",
+        "body": "Cette page n'existe pas.",
+        "back": "Revenir aux mois de planification"
+      }
+    },
+    "toast": {
+      "region": "Notifications",
+      "undo": "Annuler",
+      "saveFailed": "Enregistrement impossible. Réessayer."
+    },
+    "common": {
+      "close": "Fermer"
+    },
+    "combobox": {
+      "placeholder": "Choisir…",
+      "search": "Rechercher…",
+      "empty": "Aucun résultat."
+    },
+    "format": {
+      "time": "{hour} h",
+      "timeWithMinutes": "{hour} h {minute}"
     },
     "auth": {
       "loginTitle": "Connexion",

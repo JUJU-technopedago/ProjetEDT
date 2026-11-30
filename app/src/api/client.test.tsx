@@ -39,11 +39,18 @@ describe('intercepteur 401', () => {
   })
 
   it("dans l'application : /login?next=<chemin courant>", async () => {
+    let expired = false
     mockApi({
-      'GET /api/auth/session': () => json(200, SESSION),
+      'GET /api/auth/session': () =>
+        expired ? apiError(401, 'SESSION_EXPIREE')() : json(200, SESSION),
       'GET /api/health': apiError(401, 'SESSION_EXPIREE'),
     })
     renderWithProviders(<App />, { entry: '/etablissement?onglet=a' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Établissement' })).toBeTruthy()
+
+    // La session expire : le prochain appel protégé reçoit 401 SESSION_EXPIREE.
+    expired = true
+    await api.GET('/api/health')
 
     expect(await screen.findByRole('button', { name: 'Se connecter' })).toBeTruthy()
     expect(screen.getByTestId('location').textContent).toBe(

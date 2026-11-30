@@ -48,6 +48,7 @@ export function LoginPage() {
       if (response.ok) return
       throw new LoginError(isApiError(error) ? error.code : null, isApiError(error) ? error.params : {})
     },
+    meta: { ownErrorMessage: true },
     onSuccess: async () => {
       queryClient.removeQueries({ queryKey: sessionQueryKey })
       navigate(safeNext(searchParams.get('next')), { replace: true })

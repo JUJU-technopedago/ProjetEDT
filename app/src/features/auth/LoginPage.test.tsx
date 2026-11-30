@@ -2,6 +2,8 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { Toaster } from '@/components/ui/sonner'
+import { createQueryClient } from '@/query-client'
 import { SESSION, apiError, json, mockApi, noContent, renderWithProviders } from '../../test/http'
 import { LoginPage } from './LoginPage'
 
@@ -45,6 +47,30 @@ describe('LoginPage', () => {
       .map(([input]) => input as Request)
       .find((r) => new URL(r.url).pathname === '/api/auth/login')
     expect(login?.method).toBe('POST')
+  })
+
+  it("identifiants faux : message propre, pas de Toast global d'enregistrement", async () => {
+    mockApi({
+      'GET /api/auth/session': NO_SESSION,
+      'POST /api/auth/login': apiError(401, 'IDENTIFIANTS_INCORRECTS'),
+    })
+    renderWithProviders(
+      <>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+        </Routes>
+        <Toaster />
+      </>,
+      { entry: '/login', queryClient: createQueryClient() },
+    )
+
+    await submit('julien', 'mauvais-mot-de-passe')
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Identifiant ou mot de passe incorrect',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText('Enregistrement impossible. Réessayer.')).toBeNull()
   })
 
   it('trop de tentatives : message avec le délai', async () => {

@@ -1,0 +1,69 @@
+import { t } from '@/i18n'
+
+/**
+ * Seul module de mise en forme des dates et heures de la SPA (UX-DR35, AD-10).
+ *
+ * Entrées au format de l'architecture : dates ISO `AAAA-MM-JJ`, mois `AAAA-MM`,
+ * heures de la journée en minutes entières depuis minuit (`540` = 9 h). Heure locale de
+ * l'établissement, sans fuseau : la date est construite en UTC et mise en forme avec
+ * `timeZone: 'UTC'`, pour que le fuseau du navigateur ne décale rien.
+ */
+export const LOCALE = 'fr-FR'
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+const ISO_MONTH = /^(\d{4})-(\d{2})$/
+
+function utcDate(year: number, month: number, day: number, source: string): Date {
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw new RangeError(`Date invalide : ${source}`)
+  }
+  return date
+}
+
+const dateFormat = new Intl.DateTimeFormat(LOCALE, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+})
+const dateWithYearFormat = new Intl.DateTimeFormat(LOCALE, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+const monthFormat = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const hourFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
+const minuteFormat = new Intl.NumberFormat(LOCALE, { minimumIntegerDigits: 2, maximumFractionDigits: 0 })
+
+/** `2027-03-02` → « mardi 2 mars » (ou « mardi 2 mars 2027 » avec `year`). */
+export function formatDate(iso: string, { year = false }: { year?: boolean } = {}): string {
+  const match = ISO_DATE.exec(iso)
+  if (!match) throw new RangeError(`Date ISO attendue : ${iso}`)
+  const date = utcDate(Number(match[1]), Number(match[2]), Number(match[3]), iso)
+  return (year ? dateWithYearFormat : dateFormat).format(date)
+}
+
+/** `2027-03` (ou une date `2027-03-02`) → « mars 2027 ». */
+export function formatMonth(iso: string): string {
+  const month = ISO_MONTH.exec(iso)
+  if (month) return monthFormat.format(utcDate(Number(month[1]), Number(month[2]), 1, iso))
+  const date = ISO_DATE.exec(iso)
+  if (!date) throw new RangeError(`Mois ISO attendu : ${iso}`)
+  // Date complète : le jour est vérifié aussi.
+  return monthFormat.format(utcDate(Number(date[1]), Number(date[2]), Number(date[3]), iso))
+}
+
+/** Minutes depuis minuit → heure sur 24 h : `540` → « 9 h », `570` → « 9 h 30 ». */
+export function formatTime(minutes: number): string {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 24 * 60) {
+    throw new RangeError(`Minutes entières entre 0 et 1440 attendues : ${minutes}`)
+  }
+  const hour = hourFormat.format(Math.floor(minutes / 60))
+  const minute = minutes % 60
+  return minute === 0
+    ? t('app.format.time', { hour })
+    : t('app.format.timeWithMinutes', { hour, minute: minuteFormat.format(minute) })
+}

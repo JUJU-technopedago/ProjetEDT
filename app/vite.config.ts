@@ -4,11 +4,13 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 
+const srcDir = fileURLToPath(new URL('./src', import.meta.url))
 const i18nDir = fileURLToPath(new URL('../i18n', import.meta.url))
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: { alias: { '@': srcDir } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

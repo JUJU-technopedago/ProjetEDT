@@ -1,1 +1,162 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+
+/*
+ * Jetons visuels (DESIGN.md) — thème clair seulement.
+ * Couleurs propres au produit : valeurs de DESIGN.md ; les autres : palette shadcn « neutral ».
+ * Aucune police n'est servie : la pile Aptos se replie sur Segoe UI puis la police système.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: #0f766e;
+
+  --status-ok: #15803d;
+  --status-ok-surface: #f0fdf4;
+  --status-warning: #b45309;
+  --status-warning-surface: #fffbeb;
+  --status-info: #1d4ed8;
+  --status-info-surface: #eff6ff;
+  --status-violation: #b91c1c;
+  --status-violation-surface: #fef2f2;
+  --locked: #6d28d9;
+  --locked-surface: #f5f3ff;
+  --row-hover: #f5f5f5;
+  --row-selected: #f0fdfa;
+  --row-selected-marker: #0f766e;
+  --active-cell-ring: #0f766e;
+  --availability-cell-border: #737373;
+
+  --family-display: 'Aptos Display', 'Aptos', 'Segoe UI', system-ui, sans-serif;
+  --family-text: 'Aptos', 'Segoe UI', system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-status-ok: var(--status-ok);
+  --color-status-ok-surface: var(--status-ok-surface);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-surface: var(--status-warning-surface);
+  --color-status-info: var(--status-info);
+  --color-status-info-surface: var(--status-info-surface);
+  --color-status-violation: var(--status-violation);
+  --color-status-violation-surface: var(--status-violation-surface);
+  --color-locked: var(--locked);
+  --color-locked-surface: var(--locked-surface);
+  --color-row-hover: var(--row-hover);
+  --color-row-selected: var(--row-selected);
+  --color-row-selected-marker: var(--row-selected-marker);
+  --color-active-cell-ring: var(--active-cell-ring);
+  --color-availability-cell-border: var(--availability-cell-border);
+
+  /* Rayons : sm 4, md 6, lg 8, full. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 9999px;
+
+  /* Espacements nommés (p-page-gutter, w-sidebar, h-table-row…). */
+  --spacing-table-row: 36px;
+  --spacing-table-row-compact: 28px;
+  --spacing-sidebar: 232px;
+  --spacing-side-panel: 400px;
+  --spacing-page-gutter: 24px;
+
+  /* Familles. */
+  --font-sans: var(--family-text);
+  --font-display: var(--family-display);
+}
+
+/*
+ * Typographies du produit (typo-page-title, typo-section-title, typo-body, typo-table,
+ * typo-numeric, typo-label) : famille, taille, graisse, interligne ; chiffres tabulaires
+ * pour table et numeric. Préfixe « typo- » : pas de collision avec les couleurs text-*.
+ */
+@utility typo-page-title {
+  font-family: var(--family-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+@utility typo-section-title {
+  font-family: var(--family-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+@utility typo-body {
+  font-family: var(--family-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+@utility typo-table {
+  font-family: var(--family-text);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+@utility typo-numeric {
+  font-family: var(--family-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0em;
+  font-variant-numeric: tabular-nums;
+}
+@utility typo-label {
+  font-family: var(--family-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-background text-foreground typo-body;
+  }
+}

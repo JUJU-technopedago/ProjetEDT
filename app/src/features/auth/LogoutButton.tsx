@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { api } from '../../api/client'
-import { t } from '../../i18n'
+import { ApiRequestError, api } from '@/api/client'
+import { Button } from '@/components/ui/button'
+import { t } from '@/i18n'
 
 /**
  * « Se déconnecter » : ferme la session côté serveur puis revient à la connexion.
@@ -13,8 +14,9 @@ export function LogoutButton() {
   const logout = useMutation({
     mutationFn: async () => {
       const { response } = await api.POST('/api/auth/logout')
-      if (!response.ok) throw new Error(`logout ${response.status}`)
+      if (!response.ok) throw new ApiRequestError(response.status)
     },
+    meta: { ownErrorMessage: true },
     onSuccess: () => {
       queryClient.clear()
       navigate('/login', { replace: true })
@@ -22,20 +24,21 @@ export function LogoutButton() {
   })
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-col items-start gap-2">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-3"
+        onClick={() => logout.mutate()}
+        disabled={logout.isPending}
+      >
+        {t('app.auth.logout')}
+      </Button>
       {logout.isError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-destructive">
           {t('app.auth.logoutFailed')}
         </p>
       )}
-      <button
-        type="button"
-        onClick={() => logout.mutate()}
-        disabled={logout.isPending}
-        className="rounded border border-gray-400 px-3 py-1 font-medium disabled:opacity-60"
-      >
-        {t('app.auth.logout')}
-      </button>
     </div>
   )
 }

@@ -9,6 +9,10 @@
     {
       "files": ["src/test/**", "**/*.test.ts", "**/*.test.tsx"],
       "rules": { "react/only-export-components": "off" }
+    },
+    {
+      "files": ["src/components/**"],
+      "rules": { "react/only-export-components": "off" }
     }
   ]
 }
