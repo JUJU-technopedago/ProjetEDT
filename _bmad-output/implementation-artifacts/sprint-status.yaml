@@ -35,7 +35,7 @@ project_key: NOKEY
 tracking_system: file-system
 story_location: _bmad-output/implementation-artifacts
 development_status:
-  epic-1: in-progress
+  epic-1: done
   1-1-initialiser-le-dépôt-le-squelette-et-la-ci: done
   1-2-se-connecter-avec-le-compte-unique: done
   1-3-coquille-de-l-application-et-fondations-visuelles: done
