@@ -7,8 +7,8 @@ Application de planification des emplois du temps : une SPA React (`app/`) qui a
 - `server/` : paquet Python `edt` en architecture hexagonale (`domain`, `application`, `adapters/{db,solver,holidays,exports}`, `web`) ; `config.py` lit les variables `EDT_*`.
 - `app/` : SPA React 19 + Vite 8 + TypeScript 7 + Tailwind 4.
 - `i18n/fr.json` : catalogue unique des textes affichés (`app.*`) et des codes renvoyés par le serveur (`codes.<CODE>`).
-- `deploy/` : image (`Dockerfile`), composition de production (`compose.yaml` : `caddy` + `server`), `Caddyfile`, test de fumée ; procédure de mise en ligne dans [`deploy/README.md`](deploy/README.md).
-- `.github/workflows/ci.yml` : CI (pytest, import-linter, oxlint, `tsc`, Vitest, dérive du contrat d'API, image + test de fumée, `caddy validate`) ; `release.yml` publie l'image multi-arch sur GHCR à chaque tag `vX.Y.Z`.
+- `deploy/` : image (`Dockerfile`), composition de production (`compose.yaml` : `caddy` + `server` + `backup`), `Caddyfile`, `restore` (seul moyen de restaurer), test de fumée, test de restauration (`restore-test.sh` avec `compose.test.yaml` et MinIO) ; mise en ligne, sauvegarde et restauration dans [`deploy/README.md`](deploy/README.md).
+- `.github/workflows/ci.yml` : CI (pytest, import-linter, oxlint, `tsc`, Vitest, dérive du contrat d'API, image + test de fumée + test de restauration, `caddy validate`) ; `release.yml` publie l'image multi-arch sur GHCR à chaque tag `vX.Y.Z`.
 
 ## Prérequis
 
@@ -60,10 +60,12 @@ Variables de `deploy/.env` (lues par Docker Compose, cf. `deploy/.env.example`) 
 |---|---|---|
 | `EDT_DOMAIN` | *(obligatoire)* | Nom de domaine public ; Caddy obtient son certificat Let's Encrypt. |
 | `EDT_IMAGE_TAG` | `latest` | Version de l'image `ghcr.io/juju-technopedago/projetedt` ; poser la version précédente pour revenir en arrière. |
+| `EDT_BACKUP_*` | | Sauvegarde quotidienne chiffrée vers un S3 situé dans l'UE (service `backup` ; lues à la demande par `get_backup_settings()`, `server` ne les exige pas) : `ENDPOINT_URL`, `REGION`, `BUCKET`, `PREFIX` (`edt/`), `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `RECIPIENT` (clé publique age), `HOUR` (`2`, UTC), `RETENTION_DAYS` (`30`). Détail dans [`deploy/README.md`](deploy/README.md#sauvegarde-et-restauration). |
 
 ## Base de données et authentification
 
 - Le schéma n'évolue que par les migrations Alembic commitées (`server/src/edt/adapters/db/migrations/versions/`, embarquées dans le paquet), appliquées au démarrage du serveur et par `edt create-account`. Nouvelle migration : `cd server && uv run alembic revision -m "..."`.
+- Sauvegarde distante : `edt backup run` (immédiate), `edt backup daemon` (quotidienne), `edt backup list`, `edt backup keygen` (paire de clés age), `edt backup restore` (appelée par `deploy/restore`, seul moyen de restaurer). Copie cohérente chiffrée (age : seule la clé publique est sur le serveur) envoyée vers S3 ; `boto3` seulement dans `adapters/storage`, `pyrage` seulement dans `adapters/crypto` (import-linter).
 - Avant toute migration d'une base existante, une copie cohérente (API `backup` de SQLite) est écrite dans `backups/pre-migration-<révision>-<horodatage UTC>.sqlite` à côté de la base ; les 10 plus récentes sont gardées. Si la copie échoue, rien n'est migré et le serveur s'arrête.
 - Journaux : JSON sur la sortie standard, une ligne par événement (`ts`, `level`, `logger`, `event`, champs) ; le journal d'accès (méthode, chemin sans chaîne de requête, statut, durée) remplace celui d'uvicorn.
 - Seule `POST /api/auth/login` est publique ; toute autre route `/api/*` exige le cookie `edt_session` (`HttpOnly; Secure; SameSite=Strict`) et renvoie `401 NON_AUTHENTIFIE` ou `401 SESSION_EXPIREE` sinon. Chaque réponse authentifiée porte l'échéance dans `X-Session-Expires-At`.
@@ -86,7 +88,7 @@ npm --prefix app run gen:api
 (cd server && uv sync --locked && uv run pytest && uv run lint-imports)
 (cd app && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
 npm --prefix app run gen:api && git diff --exit-code app/src/api/schema.d.ts
-docker build -f deploy/Dockerfile -t edt:local . && deploy/smoke-test.sh edt:local
+docker build -f deploy/Dockerfile -t edt:local . && deploy/smoke-test.sh edt:local && deploy/restore-test.sh edt:local
 ```
 
 ## Codes et textes

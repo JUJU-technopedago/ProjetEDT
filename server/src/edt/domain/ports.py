@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 
@@ -68,4 +70,85 @@ class PasswordHasher(Protocol):
 class Clock(Protocol):
     def now(self) -> datetime:
         """Instant présent, en UTC avec fuseau."""
+        ...
+
+
+# --- Sauvegarde distante (story 1.5) ---------------------------------------------------
+
+
+class StorageError(Exception):
+    """Le stockage distant est injoignable, refuse l'opération ou ne connaît pas l'objet."""
+
+
+class DatabaseCopyError(Exception):
+    """La copie cohérente de la base (ou son chiffrement) a échoué."""
+
+
+class BackupRejectedError(Exception):
+    """Copie refusée à la restauration (altérée, illisible, absente) ; la base actuelle est intacte."""
+
+
+class DecryptionError(BackupRejectedError):
+    """La clé fournie ne déchiffre pas la copie."""
+
+
+@dataclass(frozen=True, slots=True)
+class StoredObject:
+    key: str
+    size: int
+
+
+class BackupStorage(Protocol):
+    """Stockage distant des copies chiffrées (S3 compatible). Lève :class:`StorageError`."""
+
+    def put(self, key: str, source: Path, metadata: Mapping[str, str]) -> None: ...
+
+    def list(self, prefix: str) -> list[StoredObject]: ...
+
+    def get(self, key: str, destination: Path) -> dict[str, str]:
+        """Télécharge l'objet dans ``destination`` et renvoie ses métadonnées."""
+        ...
+
+    def delete(self, key: str) -> None: ...
+
+
+class Encryptor(Protocol):
+    def encrypt(self, source: Path, destination: Path) -> None:
+        """Chiffre ``source`` vers ``destination`` ; lève :class:`DatabaseCopyError`."""
+        ...
+
+
+class Decryptor(Protocol):
+    def decrypt(self, source: Path, destination: Path) -> None:
+        """Déchiffre ``source`` vers ``destination`` ; lève :class:`DecryptionError`."""
+        ...
+
+
+class BackupDatabase(Protocol):
+    """Fichier de la base vu par la sauvegarde et la restauration."""
+
+    def work_dir(self) -> Path:
+        """Dossier de travail sur le même volume que la base (fichiers temporaires)."""
+        ...
+
+    def snapshot(self, destination: Path) -> str | None:
+        """Copie cohérente vers ``destination`` ; renvoie sa révision (lève :class:`DatabaseCopyError`)."""
+        ...
+
+    def validate(self, candidate: Path) -> str | None:
+        """Vérifie intégrité et révision connue du code ; renvoie la révision.
+
+        Lève :class:`BackupRejectedError` (illisible, altérée, étrangère ou plus récente que le code).
+        """
+        ...
+
+    def local_backup(self, name: str) -> Path:
+        """Copie locale de ``backups/`` désignée par son nom ; lève :class:`BackupRejectedError`."""
+        ...
+
+    def install(self, candidate: Path, stamp: str) -> Path | None:
+        """Met la base actuelle de côté (``pre-restore-<stamp>``) puis la remplace par ``candidate``.
+
+        Renvoie le chemin de la copie mise de côté (``None`` s'il n'y avait pas de base).
+        """
         ...

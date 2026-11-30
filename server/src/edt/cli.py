@@ -1,6 +1,8 @@
 """Ligne de commande ``edt``.
 
 ``edt create-account --username NOM [--reset] [--password-stdin]``
+``edt backup run|daemon|list|keygen``
+``edt backup restore (--latest | --local FICHIER | OBJET) [--identity FICHIER | --identity-stdin] [--yes]``
 
 Le mot de passe est saisi deux fois sans écho (``getpass``) ou lu sur l'entrée
 standard (``--password-stdin``) ; il n'est jamais accepté en argument ni journalisé.
@@ -10,10 +12,12 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import signal
 import sys
 from collections.abc import Sequence
 from datetime import timedelta
 
+from edt.adapters.crypto.age import AgeDecryptor, AgeEncryptor, InvalidKeyError, generate_keypair
 from edt.adapters.db.backup import MigrationBackupError
 from edt.adapters.db.engine import (
     DatabaseNewerThanCodeError,
@@ -22,7 +26,9 @@ from edt.adapters.db.engine import (
     upgrade_database,
 )
 from edt.adapters.db.repositories import SqlAccountRepository, SqlSessionRepository
+from edt.adapters.db.snapshot import SqliteBackupDatabase
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
+from edt.adapters.storage.s3 import S3BackupStorage
 from edt.application.auth import (
     AccountAlreadyExistsError,
     AccountNotFoundError,
@@ -30,8 +36,15 @@ from edt.application.auth import (
     AuthService,
     SystemClock,
 )
-from edt.config import get_settings
+from edt.application.backup import (
+    BackupFailedError,
+    BackupService,
+    RestoreService,
+    run_daemon,
+)
+from edt.config import BackupSettings, MissingSettingError, get_backup_settings, get_settings
 from edt.domain.codes import Code
+from edt.domain.ports import BackupRejectedError, StorageError
 from edt.logging_config import configure_logging
 
 MESSAGES = {
@@ -112,6 +125,202 @@ def _create_account(args: argparse.Namespace) -> str:
         engine.dispose()
 
 
+# --- edt backup ------------------------------------------------------------------------
+
+
+def _backup_settings(*, require_recipient: bool) -> BackupSettings:
+    try:
+        return get_backup_settings(require_recipient=require_recipient)
+    except MissingSettingError as exc:
+        raise CliError(f"Configuration de la sauvegarde incomplète : {exc}") from None
+
+
+def _storage(settings: BackupSettings) -> S3BackupStorage:
+    """Point d'injection (remplacé par un stockage en mémoire dans les tests)."""
+    return S3BackupStorage(
+        bucket=settings.bucket,
+        region=settings.region,
+        access_key_id=settings.access_key_id,
+        secret_access_key=settings.secret_access_key,
+        endpoint_url=settings.endpoint_url,
+    )
+
+
+def _backup_service(settings: BackupSettings) -> BackupService:
+    assert settings.recipient is not None
+    try:
+        encryptor = AgeEncryptor(settings.recipient)
+    except InvalidKeyError as exc:
+        raise CliError(f"Configuration de la sauvegarde incomplète : {exc}.") from None
+    return BackupService(
+        storage=_storage(settings),
+        encryptor=encryptor,
+        database=SqliteBackupDatabase(get_settings().database_path),
+        clock=SystemClock(),
+        prefix=settings.prefix,
+        retention_days=settings.retention_days,
+    )
+
+
+def _backup_run(_args: argparse.Namespace) -> str:
+    service = _backup_service(_backup_settings(require_recipient=True))
+    try:
+        result = service.backup()
+    except BackupFailedError as exc:
+        # Pas de purge sans copie du jour (cf. BackupService.run_cycle).
+        raise CliError(f"Sauvegarde échouée ({exc.code.value}) : {exc} Purge non faite.") from None
+    service.purge_quietly()  # un échec est journalisé ; la sauvegarde reste réussie
+    return f"Sauvegarde envoyée : {result.key} ({result.size} octets, sha256 {result.sha256})."
+
+
+def _terminate(_signum: int, _frame: object) -> None:
+    # PID 1 dans le conteneur : sans gestionnaire, SIGTERM serait ignoré.
+    raise SystemExit(0)
+
+
+def _backup_daemon(_args: argparse.Namespace) -> str:
+    settings = _backup_settings(require_recipient=True)
+    service = _backup_service(settings)
+    signal.signal(signal.SIGTERM, _terminate)
+    run_daemon(service, SystemClock(), settings.hour)
+    return "Arrêt du service de sauvegarde."
+
+
+def _restore_service(*, remote: bool) -> RestoreService:
+    database = SqliteBackupDatabase(get_settings().database_path)
+    if not remote:
+        return RestoreService(database=database, clock=SystemClock())
+    settings = _backup_settings(require_recipient=False)
+    return RestoreService(
+        database=database, clock=SystemClock(), storage=_storage(settings), prefix=settings.prefix
+    )
+
+
+def _backup_list(_args: argparse.Namespace) -> str:
+    service = _restore_service(remote=True)
+    try:
+        backups = service.list()
+    except StorageError as exc:
+        raise CliError(f"Liste des sauvegardes impossible : {exc}") from None
+    if not backups:
+        return "Aucune sauvegarde."
+    lines = [
+        f"{b.key}\t{b.size} octets\t{b.created_at.isoformat().replace('+00:00', 'Z')}"
+        for b in backups
+    ]
+    return "\n".join(lines)
+
+
+def _backup_keygen(_args: argparse.Namespace) -> str:
+    private, public = generate_keypair()
+    return (
+        "# Clé privée : à ranger HORS du serveur (gestionnaire de mots de passe).\n"
+        "# Sans elle, aucune sauvegarde ne peut être restaurée.\n"
+        f"{private}\n"
+        "# Clé publique : à poser dans deploy/.env.\n"
+        f"EDT_BACKUP_RECIPIENT={public}"
+    )
+
+
+def _read_identity(args: argparse.Namespace) -> AgeDecryptor:
+    if args.identity_stdin:
+        text = ""
+        # Lecture ligne à ligne jusqu'à la clé : la suite de l'entrée reste disponible.
+        for line in iter(sys.stdin.readline, ""):
+            text += line
+            if line.strip().startswith("AGE-SECRET-KEY-1"):
+                break
+    elif args.identity:
+        try:
+            with open(args.identity, encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError as exc:
+            raise CliError(f"Fichier de clé illisible : {exc.strerror}.") from None
+    else:
+        text = getpass.getpass("Clé privée age (AGE-SECRET-KEY-1…) : ")
+    try:
+        return AgeDecryptor(text)
+    except InvalidKeyError as exc:
+        raise CliError(f"Clé refusée : {exc}. Rien n'a été restauré.") from None
+
+
+def _confirm(args: argparse.Namespace, source: str) -> None:
+    if args.yes:
+        return
+    answer = input(
+        f"Restaurer {source} ? La base actuelle sera mise de côté puis remplacée. "
+        "Taper « oui » pour confirmer : "
+    )
+    if answer.strip().lower() != "oui":
+        raise CliError("Restauration annulée. Rien n'a été modifié.")
+
+
+def _backup_restore(args: argparse.Namespace) -> str:
+    try:
+        if args.local:
+            service = _restore_service(remote=False)
+            _confirm(args, args.local)
+            result = service.restore_local(args.local)
+        else:
+            service = _restore_service(remote=True)
+            decryptor = _read_identity(args)
+            key = service.latest_key() if args.latest else args.object
+            _confirm(args, key)
+            result = service.restore_remote(key, decryptor)
+    except (BackupRejectedError, DatabaseNewerThanCodeError) as exc:
+        raise CliError(f"Restauration refusée : {exc} La base actuelle est intacte.") from None
+    except StorageError as exc:
+        raise CliError(f"Restauration impossible : {exc}. La base actuelle est intacte.") from None
+    except OSError as exc:
+        raise CliError(
+            f"Restauration impossible : {exc}. La copie de la base actuelle éventuellement "
+            "mise de côté est dans backups/ (pre-restore-…)."
+        ) from None
+    except EOFError:
+        raise CliError("Restauration annulée (pas de confirmation). Rien n'a été modifié.") from None
+    aside = f" ; ancienne base mise de côté : {result.set_aside}" if result.set_aside else ""
+    return (
+        f"Base restaurée depuis {result.source} "
+        f"(révision {result.revision or 'aucune'}, sha256 {result.sha256}){aside}."
+    )
+
+
+def _add_backup_commands(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    backup = commands.add_parser(
+        "backup", allow_abbrev=False, help="sauvegarde chiffrée vers le stockage S3 (EDT_BACKUP_*)"
+    )
+    actions = backup.add_subparsers(dest="backup_command", required=True)
+    actions.add_parser(
+        "run", allow_abbrev=False, help="sauvegarder maintenant (puis purger les anciennes)"
+    ).set_defaults(handler=_backup_run)
+    actions.add_parser(
+        "daemon", allow_abbrev=False, help="sauvegarder chaque jour à EDT_BACKUP_HOUR (UTC)"
+    ).set_defaults(handler=_backup_daemon)
+    actions.add_parser(
+        "list", allow_abbrev=False, help="lister les sauvegardes distantes"
+    ).set_defaults(handler=_backup_list)
+    actions.add_parser(
+        "keygen", allow_abbrev=False, help="afficher une nouvelle paire de clés age"
+    ).set_defaults(handler=_backup_keygen)
+
+    restore = actions.add_parser(
+        "restore",
+        allow_abbrev=False,
+        help="restaurer une sauvegarde (à lancer par deploy/restore, serveur arrêté)",
+    )
+    source = restore.add_mutually_exclusive_group(required=True)
+    source.add_argument("object", nargs="?", help="objet distant (cf. edt backup list)")
+    source.add_argument("--latest", action="store_true", help="la sauvegarde distante la plus récente")
+    source.add_argument("--local", metavar="FICHIER", help="copie locale du dossier backups/")
+    key = restore.add_mutually_exclusive_group()
+    key.add_argument("--identity", metavar="FICHIER", help="fichier de la clé privée age")
+    key.add_argument(
+        "--identity-stdin", action="store_true", help="lire la clé privée age sur l'entrée standard"
+    )
+    restore.add_argument("--yes", action="store_true", help="ne pas demander de confirmation")
+    restore.set_defaults(handler=_backup_restore)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="edt", description="Administration du serveur Emploi du temps.", allow_abbrev=False
@@ -135,6 +344,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="lire le mot de passe sur l'entrée standard (première ligne)",
     )
     create.set_defaults(handler=_create_account)
+    _add_backup_commands(commands)
     return parser
 
 

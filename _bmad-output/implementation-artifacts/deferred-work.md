@@ -28,3 +28,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-4-mettre-l-application-en-ligne-en-https.md`
   summary: Vérifier en CI le comportement HTTPS de Caddy (HSTS, absence d'en-tête `Server`, redirection HTTP → HTTPS) en faisant passer de vraies requêtes, par exemple avec `tls internal` dans une surcharge de test.
   evidence: La CI ne fait que `caddy validate` et `docker compose config` ; supprimer la ligne HSTS ou `-Server` laisserait la CI verte.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-5-sauvegarder-chaque-jour-et-savoir-restaurer.md`
+  summary: Protéger les sauvegardes distantes contre un serveur compromis (versionnage ou verrouillage d'objets côté fournisseur, clé du serveur sans droit de suppression définitive) et le documenter.
+  evidence: La clé S3 du serveur a le droit de supprimer (purge) : qui prend le serveur peut effacer toutes les copies.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-5-sauvegarder-chaque-jour-et-savoir-restaurer.md`
+  summary: Ajouter une vérification de sauvegarde sans installation (`edt backup verify` / `deploy/restore --verify` : téléchargement, déchiffrement avec la clé hors ligne, sha256, `integrity_check`, révision) pour des exercices de restauration réguliers.
+  evidence: Rien ne permet de vérifier qu'une copie de production se restaure, ni qu'une clé privée est la bonne, avant d'en avoir besoin.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-5-sauvegarder-chaque-jour-et-savoir-restaurer.md`
+  summary: Vérifier dans `restore-test.sh` que `docker compose stop backup` se termine proprement (code de sortie 0, bien avant le délai), preuve du gestionnaire SIGTERM du démon.
+  evidence: Sans ce gestionnaire, chaque arrêt attend ~10 s puis tue le démon (SIGKILL) ; aucun test ne le verrait.

@@ -55,7 +55,7 @@ class DatabaseNewerThanCodeError(RuntimeError):
     """La base est à une révision inconnue du code (retour à une image plus ancienne)."""
 
 
-def _check_revision_known(scripts: ScriptDirectory, current: str | None) -> None:
+def check_revision_known(scripts: ScriptDirectory, current: str | None) -> None:
     if current is None:
         return
     try:
@@ -95,7 +95,7 @@ def upgrade_database(engine: Engine) -> None:
             current = MigrationContext.configure(connection).get_current_revision()
             # Base neuve (aucune table) : rien à protéger.
             has_data = current is not None or bool(inspect(connection).get_table_names())
-        _check_revision_known(scripts, current)
+        check_revision_known(scripts, current)
         if current != head and has_data:
             backup_before_migration(database_path, current)
     with engine.begin() as connection:

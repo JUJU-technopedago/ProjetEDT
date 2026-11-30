@@ -9,6 +9,10 @@
     "uvicorn": { "level": "INFO", "handlers": [], "propagate": true },
     "uvicorn.error": { "level": "INFO", "handlers": [], "propagate": true },
     "uvicorn.access": { "level": "CRITICAL", "handlers": [], "propagate": false },
-    "alembic.runtime.plugins": { "level": "WARNING" }
+    "alembic.runtime.plugins": { "level": "WARNING" },
+    "boto3": { "level": "WARNING" },
+    "botocore": { "level": "WARNING" },
+    "s3transfer": { "level": "WARNING" },
+    "urllib3": { "level": "WARNING" }
   }
 }

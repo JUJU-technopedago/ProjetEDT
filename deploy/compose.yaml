@@ -40,6 +40,34 @@ services:
     expose:
       - "8000"
 
+  # Sauvegarde quotidienne chiffrée (age) vers un stockage S3 situé dans l'UE ;
+  # même image que server. Restauration : deploy/restore (cf. deploy/README.md).
+  backup:
+    image: ghcr.io/juju-technopedago/projetedt:${EDT_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+    command: ["edt", "backup", "daemon"]
+    environment:
+      EDT_ENVIRONMENT: production
+      # Absentes ou vides : le service s'arrête en nommant la variable manquante.
+      EDT_BACKUP_ENDPOINT_URL: ${EDT_BACKUP_ENDPOINT_URL:-}
+      EDT_BACKUP_REGION: ${EDT_BACKUP_REGION:-}
+      EDT_BACKUP_BUCKET: ${EDT_BACKUP_BUCKET:-}
+      EDT_BACKUP_PREFIX: ${EDT_BACKUP_PREFIX:-edt/}
+      EDT_BACKUP_ACCESS_KEY_ID: ${EDT_BACKUP_ACCESS_KEY_ID:-}
+      EDT_BACKUP_SECRET_ACCESS_KEY: ${EDT_BACKUP_SECRET_ACCESS_KEY:-}
+      EDT_BACKUP_RECIPIENT: ${EDT_BACKUP_RECIPIENT:-}
+      EDT_BACKUP_HOUR: ${EDT_BACKUP_HOUR:-2}
+      EDT_BACKUP_RETENTION_DAYS: ${EDT_BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - edt-data:/data
+    # Le HEALTHCHECK de l'image interroge le port 8000, absent ici.
+    healthcheck:
+      disable: true
+    depends_on:
+      server:
+        condition: service_healthy
+
 volumes:
   edt-data:
   caddy-data:

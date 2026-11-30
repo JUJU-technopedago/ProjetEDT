@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Restauration de la base : SEUL moyen de restaurer (cf. deploy/README.md).
+#
+#   deploy/restore --list                          sauvegardes distantes disponibles
+#   deploy/restore --latest  [--identity F] [--yes] la plus récente
+#   deploy/restore <objet>   [--identity F] [--yes] un objet donné par --list
+#   deploy/restore --local <fichier> [--yes]       une copie de /data/backups
+#                                                  (ex. pre-migration-0001-….sqlite)
+#
+# Pour une copie distante, la clé privée age est lue dans --identity <fichier>
+# (lu sur l'hôte et transmis sur l'entrée standard du conteneur : jamais écrite sur
+# le volume) ou, à défaut, saisie sans écho. --local n'en a pas besoin.
+#
+# Déroulé : confirmation, arrêt de server (et de backup), « edt backup restore »
+# dans un conteneur ponctuel sur le volume edt-data, relance de server (et de
+# backup), attente de l'état « healthy ». En cas de refus, la base actuelle est
+# intacte et server est relancé tel quel.
+#
+# Lancé depuis n'importe où : les commandes docker compose s'exécutent dans deploy/
+# (COMPOSE_FILE et COMPOSE_PROJECT_NAME sont respectés, cf. restore-test.sh).
+set -euo pipefail
+export MSYS_NO_PATHCONV=1 # Git Bash (Windows) : ne pas réécrire /data…
+
+usage() {
+  sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+fail() {
+  echo "ÉCHEC : $*" >&2
+  exit 1
+}
+
+mode=""
+target=""
+identity=""
+yes=0
+set_mode() {
+  # Un seul mode parmi --list, --latest, --local, <objet>.
+  [ -z "$mode" ] || usage
+  mode="$1"
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --list) set_mode list ;;
+    --latest) set_mode latest ;;
+    --local)
+      [ $# -ge 2 ] || usage
+      set_mode local
+      target="$2"
+      shift
+      ;;
+    --identity)
+      [ $# -ge 2 ] || usage
+      identity="$2"
+      shift
+      ;;
+    --yes) yes=1 ;;
+    -h | --help) usage ;;
+    -*) echo "Option inconnue : $1" >&2; usage ;;
+    *)
+      set_mode object
+      target="$1"
+      ;;
+  esac
+  shift
+done
+[ -n "$mode" ] || usage
+
+cd "$(dirname "$0")"
+HEALTH_TIMEOUT="${RESTORE_HEALTH_TIMEOUT:-120}"
+
+if [ "$mode" = list ]; then
+  exec docker compose run --rm --no-deps -T backup edt backup list
+fi
+
+# Clé privée pour une copie distante : lue avant tout arrêt.
+key=""
+if [ "$mode" != local ]; then
+  if [ -n "$identity" ]; then
+    [ -r "$identity" ] || fail "fichier de clé illisible : $identity"
+    key="$(cat "$identity")"
+  elif [ -t 0 ]; then
+    read -r -s -p "Clé privée age (AGE-SECRET-KEY-1…) : " key
+    echo >&2
+  else
+    # Entrée redirigée : tout le fichier de clé (lignes de commentaire « # » comprises).
+    key="$(cat)"
+  fi
+  [[ "$key" == *AGE-SECRET-KEY-1* ]] || fail "aucune clé privée age (AGE-SECRET-KEY-1…) fournie"
+fi
+
+case "$mode" in
+  latest) what="la sauvegarde distante la plus récente"; args=(--latest) ;;
+  object) what="la sauvegarde distante $target"; args=("$target") ;;
+  local) what="la copie locale $target"; args=(--local "$target") ;;
+esac
+
+if [ "$yes" -ne 1 ]; then
+  echo "Restaurer $what ?"
+  echo "Le serveur sera arrêté pendant l'opération ; la base actuelle sera mise de côté"
+  echo "dans /data/backups/pre-restore-<horodatage>.sqlite puis remplacée."
+  answer=""
+  if [ -t 0 ]; then
+    read -r -p "Taper « oui » pour confirmer : " answer
+  else
+    read -r answer </dev/tty || true
+  fi
+  [ "$answer" = "oui" ] || fail "restauration annulée, rien n'a été modifié"
+fi
+
+# Services à relancer : ceux qui tournent maintenant (server au minimum).
+running="$(docker compose ps --status running --services 2>/dev/null || true)"
+to_start=(server)
+if grep -qx backup <<<"$running"; then to_start+=(backup); fi
+
+restart() {
+  echo "Relance de ${to_start[*]}…" >&2
+  docker compose start "${to_start[@]}" >/dev/null
+}
+
+echo "Arrêt de ${to_start[*]}…"
+docker compose stop "${to_start[@]}" >/dev/null
+# Interruption (Ctrl-C, erreur) avant la relance normale : relancer quand même.
+trap 'restart || true' EXIT
+trap 'exit 130' INT TERM
+
+status=0
+if [ "$mode" = local ]; then
+  docker compose run --rm --no-deps -T backup edt backup restore "${args[@]}" --yes </dev/null || status=$?
+else
+  printf '%s\n' "$key" \
+    | docker compose run --rm --no-deps -T backup edt backup restore "${args[@]}" --identity-stdin --yes \
+    || status=$?
+fi
+key=""
+
+trap - EXIT INT TERM
+restart
+
+container="$(docker compose ps -q server)"
+[ -n "$container" ] || fail "conteneur server introuvable"
+health="absent"
+for _ in $(seq 1 "$HEALTH_TIMEOUT"); do
+  health="$(docker inspect -f '{{.State.Health.Status}}' "$container" 2>/dev/null || echo absent)"
+  [ "$health" = healthy ] && break
+  sleep 1
+done
+[ "$health" = healthy ] || fail "server n'est pas « healthy » ($health) : docker compose logs server"
+echo "server : healthy"
+
+if [ "$status" -ne 0 ]; then
+  fail "restauration refusée (cf. message ci-dessus) ; la base actuelle est intacte"
+fi
+echo "Restauration terminée."

@@ -83,3 +83,105 @@ def test_duree_de_session_invalide(monkeypatch: pytest.MonkeyPatch, valeur: str)
 
     with pytest.raises(ValueError, match="EDT_SESSION_TTL_HOURS"):
         get_settings()
+
+
+# --- EDT_BACKUP_* (story 1.5) -----------------------------------------------------------
+
+import os  # noqa: E402
+
+from edt.config import MissingSettingError, get_backup_settings  # noqa: E402
+
+BACKUP_ENV = {
+    "EDT_BACKUP_REGION": "fr-par",
+    "EDT_BACKUP_BUCKET": "edt-sauvegardes",
+    "EDT_BACKUP_ACCESS_KEY_ID": "AKIDTEST",
+    "EDT_BACKUP_SECRET_ACCESS_KEY": "tres-secret",
+    "EDT_BACKUP_RECIPIENT": "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+}
+
+
+@pytest.fixture
+def backup_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    for name in list(os.environ):
+        if name.startswith("EDT_BACKUP_"):
+            monkeypatch.delenv(name)
+    for name, value in BACKUP_ENV.items():
+        monkeypatch.setenv(name, value)
+    return monkeypatch
+
+
+def test_sauvegarde_valeurs_par_defaut(backup_env: pytest.MonkeyPatch) -> None:
+    settings = get_backup_settings()
+
+    assert settings.prefix == "edt/"
+    assert settings.hour == 2
+    assert settings.retention_days == 30
+    assert settings.endpoint_url is None
+    assert "tres-secret" not in repr(settings)
+
+
+def test_sauvegarde_surcharges(backup_env: pytest.MonkeyPatch) -> None:
+    backup_env.setenv("EDT_BACKUP_ENDPOINT_URL", "https://s3.fr-par.scw.cloud")
+    backup_env.setenv("EDT_BACKUP_PREFIX", "college/")
+    backup_env.setenv("EDT_BACKUP_HOUR", "23")
+    backup_env.setenv("EDT_BACKUP_RETENTION_DAYS", "45")
+
+    settings = get_backup_settings()
+
+    assert (settings.endpoint_url, settings.prefix, settings.hour, settings.retention_days) == (
+        "https://s3.fr-par.scw.cloud",
+        "college/",
+        23,
+        45,
+    )
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "EDT_BACKUP_REGION",
+        "EDT_BACKUP_BUCKET",
+        "EDT_BACKUP_ACCESS_KEY_ID",
+        "EDT_BACKUP_SECRET_ACCESS_KEY",
+        "EDT_BACKUP_RECIPIENT",
+    ],
+)
+def test_sauvegarde_variable_manquante_nommee(backup_env: pytest.MonkeyPatch, variable: str) -> None:
+    backup_env.delenv(variable)
+
+    with pytest.raises(MissingSettingError, match=variable) as excinfo:
+        get_backup_settings()
+
+    assert "tres-secret" not in str(excinfo.value)
+
+
+def test_restauration_sans_cle_publique(backup_env: pytest.MonkeyPatch) -> None:
+    backup_env.delenv("EDT_BACKUP_RECIPIENT")
+
+    assert get_backup_settings(require_recipient=False).recipient is None
+
+
+@pytest.mark.parametrize(
+    ("variable", "valeur"),
+    [
+        ("EDT_BACKUP_HOUR", "24"),
+        ("EDT_BACKUP_HOUR", "deux"),
+        ("EDT_BACKUP_RETENTION_DAYS", "0"),
+        ("EDT_BACKUP_RECIPIENT", "AGE-SECRET-KEY-1ABC"),
+    ],
+)
+def test_sauvegarde_valeur_invalide(backup_env: pytest.MonkeyPatch, variable: str, valeur: str) -> None:
+    backup_env.setenv(variable, valeur)
+
+    with pytest.raises(MissingSettingError, match=variable) as excinfo:
+        get_backup_settings()
+
+    if variable == "EDT_BACKUP_RECIPIENT":
+        assert valeur not in str(excinfo.value)
+
+
+@pytest.mark.parametrize(("valeur", "attendu"), [("edt", "edt/"), ("college/edt/", "college/edt/"), ("", "")])
+def test_sauvegarde_prefixe(backup_env: pytest.MonkeyPatch, valeur: str, attendu: str) -> None:
+    backup_env.setenv("EDT_BACKUP_PREFIX", valeur)
+
+    assert get_backup_settings().prefix == attendu

@@ -74,7 +74,7 @@ jobs:
           test -z "$(git status --porcelain app/src/api/schema.d.ts)"
 
   image:
-    name: Image (build, fumée, Caddyfile)
+    name: Image (build, fumée, restauration, Caddyfile)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -91,6 +91,8 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Test de fumée
         run: bash deploy/smoke-test.sh edt:ci
+      - name: Restauration (sauvegarde → MinIO → deploy/restore)
+        run: bash deploy/restore-test.sh edt:ci
       - name: Valider le Caddyfile
         run: >
           docker run --rm

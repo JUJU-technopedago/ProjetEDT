@@ -67,6 +67,9 @@
     "TROP_DE_TENTATIVES": "Trop de tentatives de connexion. Réessayer dans {wait_minutes} min.",
     "ORIGINE_REFUSEE": "Requête refusée : origine non autorisée.",
     "MOT_DE_PASSE_TROP_COURT": "Le mot de passe doit compter au moins {min_length} caractères.",
-    "MOT_DE_PASSE_TROP_COURANT": "Ce mot de passe est trop courant. En choisir un autre."
+    "MOT_DE_PASSE_TROP_COURANT": "Ce mot de passe est trop courant. En choisir un autre.",
+    "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
+    "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
+    "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."
   }
 }

@@ -46,6 +46,34 @@ def _to_delete(backups: list[Path], keep: int) -> list[Path]:
     return deletable[: max(excess, 0)]
 
 
+def consistent_copy(database_path: Path, target: Path) -> None:
+    """Copie cohérente (API ``backup`` de SQLite) vers ``.partial`` puis renommage en ``target``.
+
+    Lève ``OSError`` ou ``sqlite3.Error`` ; aucun fichier partiel n'est laissé.
+    """
+    partial = target.with_name(target.name + ".partial")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not database_path.is_file():
+            raise FileNotFoundError(f"base introuvable : {database_path}")
+        source = sqlite3.connect(database_path)
+        try:
+            destination = sqlite3.connect(partial)
+            try:
+                source.backup(destination)
+            finally:
+                destination.close()
+        finally:
+            source.close()
+        partial.replace(target)
+    except BaseException:
+        try:
+            partial.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def list_backups(database_path: Path) -> list[Path]:
     """Copies avant migration, de la plus ancienne à la plus récente."""
     folder = backup_dir(database_path)
@@ -67,26 +95,9 @@ def backup_before_migration(
     stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime(TIMESTAMP_FORMAT)
     folder = backup_dir(database_path)
     target = folder / f"{PREFIX}{revision or 'aucune'}-{stamp}{SUFFIX}"
-    partial = target.with_name(target.name + ".partial")
     try:
-        folder.mkdir(parents=True, exist_ok=True)
-        if not database_path.is_file():
-            raise FileNotFoundError(f"base introuvable : {database_path}")
-        source = sqlite3.connect(database_path)
-        try:
-            destination = sqlite3.connect(partial)
-            try:
-                source.backup(destination)
-            finally:
-                destination.close()
-        finally:
-            source.close()
-        partial.replace(target)
+        consistent_copy(database_path, target)
     except (OSError, sqlite3.Error) as exc:
-        try:
-            partial.unlink(missing_ok=True)
-        except OSError:
-            pass
         raise MigrationBackupError(
             f"Sauvegarde avant migration impossible vers {target} : {exc}. "
             "Migration annulée, la base n'a pas été modifiée."

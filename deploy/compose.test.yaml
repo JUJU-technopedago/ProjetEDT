@@ -1,0 +1,28 @@
+# Surcharge de test (deploy/restore-test.sh, CI) : image locale, stockage S3 MinIO
+# local à la place du fournisseur UE, port du serveur publié sur 127.0.0.1 seulement.
+# Jamais en production.
+services:
+  server:
+    image: ${EDT_IMAGE:?EDT_IMAGE manquant (ex. edt:local)}
+    ports:
+      - "127.0.0.1:${RESTORE_TEST_PORT:-18001}:8000"
+
+  backup:
+    image: ${EDT_IMAGE:?EDT_IMAGE manquant (ex. edt:local)}
+    environment:
+      EDT_BACKUP_ENDPOINT_URL: http://minio:9000
+      EDT_BACKUP_REGION: eu-west-1
+      EDT_BACKUP_BUCKET: sauvegardes-ci
+      EDT_BACKUP_ACCESS_KEY_ID: cleacces4271
+      EDT_BACKUP_SECRET_ACCESS_KEY: motsecret9038xyz
+    depends_on:
+      minio:
+        condition: service_started
+
+  # Fork communautaire de MinIO (les images officielles ne sont plus publiées).
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: cleacces4271
+      MINIO_ROOT_PASSWORD: motsecret9038xyz

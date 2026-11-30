@@ -79,3 +79,6 @@ def configure_logging(level: int = logging.INFO) -> None:
     access.disabled = True
     # Bavard et sans intérêt en exploitation (chargement des greffons d'Alembic).
     logging.getLogger("alembic.runtime.plugins").setLevel(logging.WARNING)
+    # Client S3 : bavard (découverte des identifiants…) ; seuls les avertissements passent.
+    for name in ("boto3", "botocore", "s3transfer", "urllib3"):
+        logging.getLogger(name).setLevel(logging.WARNING)
