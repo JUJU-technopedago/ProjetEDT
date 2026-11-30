@@ -25,3 +25,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-3-coquille-de-l-application-et-fondations-visuelles.md`
   summary: Tester le branchement réel de `createQueryClient()` et du `<Toaster />` dans `main.tsx` (par exemple via un composant `AppProviders` exporté, partagé par `main.tsx` et un test).
   evidence: Aucun test n'importe `main.tsx` ; revenir à `new QueryClient()` ou retirer le `Toaster` ne casserait aucun test, et les Toasts « Annuler » et d'échec disparaîtraient en silence.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-4-mettre-l-application-en-ligne-en-https.md`
+  summary: Vérifier en CI le comportement HTTPS de Caddy (HSTS, absence d'en-tête `Server`, redirection HTTP → HTTPS) en faisant passer de vraies requêtes, par exemple avec `tls internal` dans une surcharge de test.
+  evidence: La CI ne fait que `caddy validate` et `docker compose config` ; supprimer la ligne HSTS ou `-Server` laisserait la CI verte.

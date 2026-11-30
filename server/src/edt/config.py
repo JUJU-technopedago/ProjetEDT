@@ -9,9 +9,8 @@ from pathlib import Path
 
 PREFIX = "EDT_"
 
-# server/src/edt/config.py -> server/
-SERVER_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DATABASE_PATH = SERVER_ROOT / "data" / "edt.sqlite"
+# Relatif au dossier courant au moment du premier ``get_settings()``.
+DEFAULT_DATABASE_PATH = Path("data") / "edt.sqlite"
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +20,8 @@ class Settings:
     environment: str = "development"
     database_path: Path = DEFAULT_DATABASE_PATH
     session_ttl_hours: int = 8
+    # Dossier de la SPA compilée ; ``None`` : rien n'est servi hors ``/api`` (dev avec Vite).
+    spa_dir: Path | None = None
 
     @property
     def is_development(self) -> bool:
@@ -52,8 +53,11 @@ def get_settings() -> Settings:
     overrides: dict[str, object] = {}
     if "environment" in env:
         overrides["environment"] = env["environment"]
-    if env.get("database_path"):
-        overrides["database_path"] = Path(env["database_path"])
+    database_path = Path(env["database_path"]) if env.get("database_path") else DEFAULT_DATABASE_PATH
+    # Résolu une seule fois : les changements ultérieurs de dossier courant sont sans effet.
+    overrides["database_path"] = database_path.resolve()
+    if env.get("spa_dir"):
+        overrides["spa_dir"] = Path(env["spa_dir"]).resolve()
     if "session_ttl_hours" in env:
         overrides["session_ttl_hours"] = _positive_int(
             "session_ttl_hours", env["session_ttl_hours"]

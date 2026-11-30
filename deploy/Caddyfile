@@ -1,0 +1,16 @@
+# Caddy : HTTPS (Let's Encrypt, renouvellement automatique) pour EDT_DOMAIN,
+# redirection HTTP -> HTTPS, proxy vers le serveur (seul point d'entrée).
+{$EDT_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# HSTS d'un an, sans includeSubDomains ni preload.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Par défaut, reverse_proxy conserve Host (utile à l'anti-CSRF du serveur) et,
+	# sans trusted_proxies, ignore le X-Forwarded-For envoyé par le client : il le
+	# réécrit avec l'adresse réelle du client, que uvicorn (--proxy-headers) transmet.
+	reverse_proxy server:8000
+}

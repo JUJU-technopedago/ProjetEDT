@@ -126,7 +126,8 @@ async def login(
     request: Request,
     service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> Response:
-    # Adresse du client TCP ; la story 1.4 déclarera Caddy comme proxy fiable.
+    # Adresse réelle du client : derrière Caddy, uvicorn (--proxy-headers) la lit
+    # dans X-Forwarded-For, que Caddy réécrit (celui envoyé par le client est ignoré).
     client_ip = request.client.host if request.client else "inconnue"
     try:
         # Argon2 est coûteux : hors de la boucle d'événements.

@@ -7,7 +7,8 @@ Application de planification des emplois du temps : une SPA React (`app/`) qui a
 - `server/` : paquet Python `edt` en architecture hexagonale (`domain`, `application`, `adapters/{db,solver,holidays,exports}`, `web`) ; `config.py` lit les variables `EDT_*`.
 - `app/` : SPA React 19 + Vite 8 + TypeScript 7 + Tailwind 4.
 - `i18n/fr.json` : catalogue unique des textes affichés (`app.*`) et des codes renvoyés par le serveur (`codes.<CODE>`).
-- `.github/workflows/ci.yml` : CI (pytest, import-linter, oxlint, `tsc`, Vitest, dérive du contrat d'API).
+- `deploy/` : image (`Dockerfile`), composition de production (`compose.yaml` : `caddy` + `server`), `Caddyfile`, test de fumée ; procédure de mise en ligne dans [`deploy/README.md`](deploy/README.md).
+- `.github/workflows/ci.yml` : CI (pytest, import-linter, oxlint, `tsc`, Vitest, dérive du contrat d'API, image + test de fumée, `caddy validate`) ; `release.yml` publie l'image multi-arch sur GHCR à chaque tag `vX.Y.Z`.
 
 ## Prérequis
 
@@ -49,12 +50,22 @@ Variables lues une seule fois au démarrage par `server/src/edt/config.py` :
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `EDT_ENVIRONMENT` | `development` | `development` sert la documentation de l'API (`/api/docs`, `/api/openapi.json`) ; toute autre valeur la masque. |
-| `EDT_DATABASE_PATH` | `server/data/edt.sqlite` | Fichier SQLite (WAL, clés étrangères), ignoré par Git. |
+| `EDT_DATABASE_PATH` | `data/edt.sqlite` | Fichier SQLite (WAL, clés étrangères), ignoré par Git. Un chemin relatif est résolu une fois pour toutes depuis le dossier courant (en dev, `server/data/edt.sqlite`) ; dans l'image : `/data/edt.sqlite`. Les copies avant migration vont dans `backups/` à côté. |
 | `EDT_SESSION_TTL_HOURS` | `8` | Durée de session sans activité, en heures (expiration glissante). |
+| `EDT_SPA_DIR` | *(absent)* | Dossier de la SPA compilée (`index.html`, `assets/`). Défini : le serveur la sert sur `/` avec repli sur `index.html` ; absent (dev) : rien hors `/api`, Vite sert la SPA. Dans l'image : `/app/spa`. |
+
+Variables de `deploy/.env` (lues par Docker Compose, cf. `deploy/.env.example`) :
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `EDT_DOMAIN` | *(obligatoire)* | Nom de domaine public ; Caddy obtient son certificat Let's Encrypt. |
+| `EDT_IMAGE_TAG` | `latest` | Version de l'image `ghcr.io/juju-technopedago/projetedt` ; poser la version précédente pour revenir en arrière. |
 
 ## Base de données et authentification
 
-- Le schéma n'évolue que par les migrations Alembic commitées (`server/migrations/versions/`), appliquées au démarrage du serveur et par `edt create-account`. Nouvelle migration : `cd server && uv run alembic revision -m "..."`.
+- Le schéma n'évolue que par les migrations Alembic commitées (`server/src/edt/adapters/db/migrations/versions/`, embarquées dans le paquet), appliquées au démarrage du serveur et par `edt create-account`. Nouvelle migration : `cd server && uv run alembic revision -m "..."`.
+- Avant toute migration d'une base existante, une copie cohérente (API `backup` de SQLite) est écrite dans `backups/pre-migration-<révision>-<horodatage UTC>.sqlite` à côté de la base ; les 10 plus récentes sont gardées. Si la copie échoue, rien n'est migré et le serveur s'arrête.
+- Journaux : JSON sur la sortie standard, une ligne par événement (`ts`, `level`, `logger`, `event`, champs) ; le journal d'accès (méthode, chemin sans chaîne de requête, statut, durée) remplace celui d'uvicorn.
 - Seule `POST /api/auth/login` est publique ; toute autre route `/api/*` exige le cookie `edt_session` (`HttpOnly; Secure; SameSite=Strict`) et renvoie `401 NON_AUTHENTIFIE` ou `401 SESSION_EXPIREE` sinon. Chaque réponse authentifiée porte l'échéance dans `X-Session-Expires-At`.
 - 5 échecs de connexion en 15 minutes bloquent la connexion 15 minutes (`429 TROP_DE_TENTATIVES`).
 - Les requêtes `POST`, `PUT`, `PATCH`, `DELETE` venant d'une autre origine sont refusées (`403 ORIGINE_REFUSEE`).
@@ -75,6 +86,7 @@ npm --prefix app run gen:api
 (cd server && uv sync --locked && uv run pytest && uv run lint-imports)
 (cd app && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
 npm --prefix app run gen:api && git diff --exit-code app/src/api/schema.d.ts
+docker build -f deploy/Dockerfile -t edt:local . && deploy/smoke-test.sh edt:local
 ```
 
 ## Codes et textes

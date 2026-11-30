@@ -14,7 +14,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from edt.adapters.db.backup import MigrationBackupError
 from edt.adapters.db.engine import (
+    DatabaseNewerThanCodeError,
     create_session_factory,
     create_sqlite_engine,
     upgrade_database,
@@ -24,9 +26,12 @@ from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.application.auth import AuthService, SystemClock
 from edt.config import Settings, get_settings
 from edt.domain.codes import Code
+from edt.logging_config import configure_logging
 from edt.web import auth
+from edt.web.access_log import AccessLogMiddleware
 from edt.web.errors import ApiError, ErrorResponse, error_response
 from edt.web.security import SecurityMiddleware
+from edt.web.spa import SpaStaticFiles
 
 __all__ = ["ErrorResponse", "app", "create_app", "error_response", "router"]
 
@@ -96,8 +101,16 @@ async def _unhandled_exception_handler(_request: Request, exc: Exception) -> JSO
 def _lifespan(settings: Settings):  # noqa: ANN202
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        configure_logging()
+        logger.info("base de donnees", extra={"database_path": str(settings.database_path)})
         engine = create_sqlite_engine(settings.database_path)
-        upgrade_database(engine)
+        try:
+            upgrade_database(engine)
+        except (MigrationBackupError, DatabaseNewerThanCodeError) as exc:
+            # Arrêt du serveur : on ne migre jamais une base sans copie de sécurité.
+            logger.error("demarrage interrompu", extra={"reason": str(exc)})
+            engine.dispose()
+            raise
         session_factory = create_session_factory(engine)
         application.state.auth_service = AuthService(
             accounts=SqlAccountRepository(session_factory),
@@ -126,7 +139,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=_lifespan(settings),
     )
     application.include_router(router)
+    if settings.spa_dir is not None:
+        # Après le routeur /api : ne reçoit que ce que l'API n'a pas servi.
+        application.mount("/", SpaStaticFiles(settings.spa_dir), name="spa")
     application.add_middleware(SecurityMiddleware)
+    # Ajouté en dernier : le plus extérieur, il voit aussi les 500 rendues plus bas.
+    application.add_middleware(AccessLogMiddleware)
     application.add_exception_handler(ApiError, _api_error_handler)
     application.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     application.add_exception_handler(RequestValidationError, _validation_exception_handler)

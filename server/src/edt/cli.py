@@ -14,7 +14,9 @@ import sys
 from collections.abc import Sequence
 from datetime import timedelta
 
+from edt.adapters.db.backup import MigrationBackupError
 from edt.adapters.db.engine import (
+    DatabaseNewerThanCodeError,
     create_session_factory,
     create_sqlite_engine,
     upgrade_database,
@@ -30,6 +32,7 @@ from edt.application.auth import (
 )
 from edt.config import get_settings
 from edt.domain.codes import Code
+from edt.logging_config import configure_logging
 
 MESSAGES = {
     Code.MOT_DE_PASSE_TROP_COURT: "Le mot de passe doit compter au moins {min_length} caractères.",
@@ -65,7 +68,10 @@ def _create_account(args: argparse.Namespace) -> str:
     settings = get_settings()
     engine = create_sqlite_engine(settings.database_path)
     try:
-        upgrade_database(engine)
+        try:
+            upgrade_database(engine)
+        except (MigrationBackupError, DatabaseNewerThanCodeError) as exc:
+            raise CliError(str(exc)) from None
         session_factory = create_session_factory(engine)
         accounts = SqlAccountRepository(session_factory)
         service = AuthService(
@@ -134,6 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    configure_logging()
     try:
         message = args.handler(args)
     except CliError as exc:

@@ -3,12 +3,15 @@ name: CI
 on:
   push:
   pull_request:
+  # Appelée par release.yml : rien n'est publié sans la suite complète.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # github.workflow distingue l'appel par release.yml du CI lancé par le même tag.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -69,3 +72,31 @@ jobs:
         run: |
           git status --porcelain app/src/api/schema.d.ts
           test -z "$(git status --porcelain app/src/api/schema.d.ts)"
+
+  image:
+    name: Image (build, fumée, Caddyfile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Construire l'image linux/amd64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          tags: edt:ci
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Test de fumée
+        run: bash deploy/smoke-test.sh edt:ci
+      - name: Valider le Caddyfile
+        run: >
+          docker run --rm
+          -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          -e EDT_DOMAIN=exemple.fr
+          caddy:2.11 caddy validate --config /etc/caddy/Caddyfile
+      - name: Valider compose.yaml
+        working-directory: deploy
+        run: EDT_DOMAIN=exemple.fr docker compose config --quiet

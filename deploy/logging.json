@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "handlers": {
+    "stdout": { "()": "edt.logging_config.StdoutHandler" }
+  },
+  "root": { "level": "INFO", "handlers": ["stdout"] },
+  "loggers": {
+    "uvicorn": { "level": "INFO", "handlers": [], "propagate": true },
+    "uvicorn.error": { "level": "INFO", "handlers": [], "propagate": true },
+    "uvicorn.access": { "level": "CRITICAL", "handlers": [], "propagate": false },
+    "alembic.runtime.plugins": { "level": "WARNING" }
+  }
+}
