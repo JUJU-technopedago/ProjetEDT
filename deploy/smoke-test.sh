@@ -118,6 +118,12 @@ status="$(curl -sS -o "$WORK/body" -D "$WORK/headers" -w '%{http_code}' \
 header set-cookie | grep -q '__Host-edt_session=' || fail "connexion sans cookie de session"
 ok "edt create-account puis connexion -> 204"
 
+docker exec "$NAME" edt create-establishment "Alliance de fumée" >/dev/null \
+  || fail "edt create-establishment"
+docker exec "$NAME" edt grant --username fumee --establishment 1 >/dev/null || fail "edt grant"
+docker exec "$NAME" edt list-establishments | grep -q "fumee" || fail "edt list-establishments"
+ok "edt create-establishment, grant, list-establishments"
+
 # Options proxy d'uvicorn (--proxy-headers --forwarded-allow-ips=*) : le blocage
 # porte sur l'adresse de X-Forwarded-For (posé par Caddy en production).
 login_from() {

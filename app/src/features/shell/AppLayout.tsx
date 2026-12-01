@@ -1,16 +1,33 @@
-import type { MouseEvent } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { ChevronDownIcon } from 'lucide-react'
+import { type MouseEvent, useRef } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { LogoutButton } from '@/features/auth/LogoutButton'
 import { useSession } from '@/features/auth/session'
+import {
+  type Establishment,
+  establishmentPath,
+  rememberEstablishment,
+} from '@/features/establishments/establishments'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 const MAIN_ID = 'contenu'
 
 const NAV_ITEMS = [
-  { to: '/mois', label: 'app.nav.months' },
-  { to: '/etablissement', label: 'app.nav.establishment' },
+  { section: 'mois', label: 'app.nav.months' },
+  { section: 'etablissement', label: 'app.nav.establishment' },
 ] as const
+
+const BRAND_CLASS =
+  'rounded-sm typo-section-title break-words text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
 /** Lien d'évitement : premier élément tabulable, envoie le focus sur le contenu. */
 function SkipLink() {
@@ -30,10 +47,82 @@ function SkipLink() {
 }
 
 /**
- * Coquille de l'application (UX-DR1) : barre latérale fixe de 232 px (marque, deux entrées,
- * compte), contenu pleine largeur avec la marge `page-gutter`.
+ * Marque : nom de l'établissement actif. Avec plusieurs établissements, bouton à chevron
+ * ouvrant la liste (choix unique, l'actif sélectionné) ; un choix ouvre ses mois de planification et le
+ * mémorise. Avec un seul, lien vers sa page « Établissement ».
  */
-export function AppLayout() {
+function Brand({ active, establishments }: { active: Establishment; establishments: Establishment[] }) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // Choix menant à une autre page : le focus va à son <h1>, pas au déclencheur. Sinon
+  // (page déjà affichée), Radix rend le focus au déclencheur.
+  const chosen = useRef(false)
+
+  if (establishments.length <= 1) {
+    return (
+      <Link
+        to={establishmentPath(active.id, 'etablissement')}
+        className={cn(BRAND_CLASS, 'hover:underline')}
+      >
+        {active.name}
+      </Link>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            BRAND_CLASS,
+            'flex w-full items-center justify-between gap-2 text-left hover:bg-row-hover',
+          )}
+        >
+          <span className="min-w-0">{active.name}</span>
+          <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+        onCloseAutoFocus={(event) => {
+          if (chosen.current) event.preventDefault()
+          chosen.current = false
+        }}
+      >
+        <DropdownMenuLabel>{t('app.shell.brandMenu')}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={String(active.id)}
+          onValueChange={(value) => {
+            const target = establishmentPath(Number(value))
+            chosen.current = target !== pathname
+            rememberEstablishment(Number(value))
+            navigate(target)
+          }}
+        >
+          {establishments.map((establishment) => (
+            <DropdownMenuRadioItem key={establishment.id} value={String(establishment.id)}>
+              <span className="break-words">{establishment.name}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * Coquille de l'application (UX-DR1) : barre latérale fixe de 232 px (marque, deux entrées,
+ * compte), contenu pleine largeur avec la marge `page-gutter`. L'établissement actif vient
+ * de l'URL (`/e/{id}/…`) ; il n'est gardé ni dans un état global ni côté serveur.
+ */
+export function AppLayout({
+  active,
+  establishments,
+}: {
+  active: Establishment
+  establishments: Establishment[]
+}) {
   const session = useSession()
 
   return (
@@ -43,18 +132,12 @@ export function AppLayout() {
         aria-label={t('app.shell.mainNav')}
         className="fixed inset-y-0 left-0 flex w-sidebar flex-col gap-6 overflow-y-auto border-r bg-background p-4"
       >
-        {/* Marque provisoire : la story 2.1 affichera le nom et le logo de l'établissement. */}
-        <Link
-          to="/etablissement"
-          className="rounded-sm typo-section-title text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {t('app.shell.brandUnconfigured')}
-        </Link>
+        <Brand active={active} establishments={establishments} />
         <ul className="flex flex-col gap-1">
           {NAV_ITEMS.map((item) => (
-            <li key={item.to}>
+            <li key={item.section}>
               <NavLink
-                to={item.to}
+                to={establishmentPath(active.id, item.section)}
                 end
                 className={({ isActive }) =>
                   cn(

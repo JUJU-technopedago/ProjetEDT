@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 19:03
-last_updated: 12-01-2026 10:00
+last_updated: 12-01-2026 22:30
 project: emploi du temps
 project_key: NOKEY
 tracking_system: file-system
@@ -41,7 +41,7 @@ development_status:
   1-3-coquille-de-l-application-et-fondations-visuelles: done
   1-4-mettre-l-application-en-ligne-en-https: done
   1-5-sauvegarder-chaque-jour-et-savoir-restaurer: done
-  1-6-accéder-à-un-ou-plusieurs-établissements: backlog
+  1-6-accéder-à-un-ou-plusieurs-établissements: review
   epic-1-retrospective: optional
 
   epic-2: backlog

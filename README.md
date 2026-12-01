@@ -17,7 +17,7 @@ Application de planification des emplois du temps : une SPA React (`app/`) qui a
 
 ## Démarrage en dev
 
-Créer le compte unique (une seule fois ; le mot de passe est demandé deux fois, sans écho) :
+Créer un compte (le mot de passe est demandé deux fois, sans écho ; un compte par personne) :
 
 ```sh
 cd server
@@ -26,6 +26,16 @@ uv run edt create-account --username julien
 ```
 
 Le mot de passe doit compter au moins 12 caractères et ne pas figurer dans la liste des mots de passe courants (`server/src/edt/domain/common_passwords.txt`). Pour le remplacer (toutes les sessions sont alors fermées) : `uv run edt create-account --reset --username julien`. En script, `--password-stdin` lit le mot de passe sur l'entrée standard ; il n'est jamais accepté en argument.
+
+Créer un établissement et y rattacher le compte (sinon l'application affiche « Aucun établissement ») :
+
+```sh
+uv run edt create-establishment "Alliance de Lyon"   # affiche l'identifiant (1)
+uv run edt grant --username julien --establishment 1
+uv run edt list-establishments                        # identifiant, nom, comptes rattachés
+```
+
+`uv run edt revoke --username julien --establishment 1` retire le rattachement. Toute table métier porte `establishment_id` (non nul, clé étrangère vers `establishment`) et toute route métier vit sous `/api/establishments/{establishment_id}/…` avec la dépendance `require_establishment` (`server/src/edt/web/establishments.py`) ; côté SPA, chaque page vit sous `/e/{id}/…`.
 
 Serveur (port 8000) ; il applique les migrations au démarrage :
 
@@ -64,7 +74,7 @@ Variables de `deploy/.env` (lues par Docker Compose, cf. `deploy/.env.example`) 
 
 ## Base de données et authentification
 
-- Le schéma n'évolue que par les migrations Alembic commitées (`server/src/edt/adapters/db/migrations/versions/`, embarquées dans le paquet), appliquées au démarrage du serveur et par `edt create-account`. Nouvelle migration : `cd server && uv run alembic revision -m "..."`.
+- Le schéma n'évolue que par les migrations Alembic commitées (`server/src/edt/adapters/db/migrations/versions/`, embarquées dans le paquet), appliquées au démarrage du serveur et par `edt create-account`, `create-establishment`, `list-establishments`, `grant` et `revoke`. Nouvelle migration : `cd server && uv run alembic revision -m "..."`.
 - Sauvegarde distante : `edt backup run` (immédiate), `edt backup daemon` (quotidienne), `edt backup list`, `edt backup keygen` (paire de clés age), `edt backup restore` (appelée par `deploy/restore`, seul moyen de restaurer). Copie cohérente chiffrée (age : seule la clé publique est sur le serveur) envoyée vers S3 ; `boto3` seulement dans `adapters/storage`, `pyrage` seulement dans `adapters/crypto` (import-linter).
 - Avant toute migration d'une base existante, une copie cohérente (API `backup` de SQLite) est écrite dans `backups/pre-migration-<révision>-<horodatage UTC>.sqlite` à côté de la base ; les 10 plus récentes sont gardées. Si la copie échoue, rien n'est migré et le serveur s'arrête.
 - Journaux : JSON sur la sortie standard, une ligne par événement (`ts`, `level`, `logger`, `event`, champs) ; le journal d'accès (méthode, chemin sans chaîne de requête, statut, durée) remplace celui d'uvicorn.

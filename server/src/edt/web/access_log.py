@@ -1,7 +1,8 @@
 """Journal d'accès maison : une ligne JSON par requête HTTP.
 
-Champs : méthode, chemin (sans chaîne de requête), statut, durée en ms. Jamais d'en-tête,
-de cookie ni de corps. Remplace le journal d'accès d'uvicorn.
+Champs : méthode, chemin (sans chaîne de requête), statut, durée en ms, et
+``establishment_id`` pour une requête métier (posé par ``require_establishment``).
+Jamais d'en-tête, de cookie ni de corps. Remplace le journal d'accès d'uvicorn.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ class AccessLogMiddleware:
             await self.app(scope, receive, send)
             return
 
+        # État partagé avec la requête (``request.state``) : relu après la réponse.
+        state = scope.setdefault("state", {})
         started = time.perf_counter()
         status = 500
         response_started = False
@@ -49,13 +52,15 @@ class AccessLogMiddleware:
             raise
         finally:
             duration_ms = round((time.perf_counter() - started) * 1000, 1)
+            fields: dict[str, object] = {
+                "method": scope.get("method", ""),
+                "path": scope.get("path", ""),
+                "status": status,
+                "duration_ms": duration_ms,
+            }
+            establishment_id = state.get("establishment_id")
+            if establishment_id is not None:
+                fields["establishment_id"] = establishment_id
             logger.log(
-                logging.ERROR if 500 <= status < 600 else logging.INFO,
-                "requete",
-                extra={
-                    "method": scope.get("method", ""),
-                    "path": scope.get("path", ""),
-                    "status": status,
-                    "duration_ms": duration_ms,
-                },
+                logging.ERROR if 500 <= status < 600 else logging.INFO, "requete", extra=fields
             )

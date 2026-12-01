@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
-import { SESSION, apiError, json, mockApi, renderWithProviders } from '../test/http'
+import { LYON, SESSION, apiError, json, mockApi, renderWithProviders } from '../test/http'
 import { api, setUnauthenticatedHandler } from './client'
 
 describe('intercepteur 401', () => {
@@ -44,8 +44,9 @@ describe('intercepteur 401', () => {
       'GET /api/auth/session': () =>
         expired ? apiError(401, 'SESSION_EXPIREE')() : json(200, SESSION),
       'GET /api/health': apiError(401, 'SESSION_EXPIREE'),
+      'GET /api/establishments': () => json(200, [LYON]),
     })
-    renderWithProviders(<App />, { entry: '/etablissement?onglet=a' })
+    renderWithProviders(<App />, { entry: '/e/1/etablissement?onglet=a' })
     expect(await screen.findByRole('heading', { level: 1, name: 'Établissement' })).toBeTruthy()
 
     // La session expire : le prochain appel protégé reçoit 401 SESSION_EXPIREE.
@@ -54,7 +55,7 @@ describe('intercepteur 401', () => {
 
     expect(await screen.findByRole('button', { name: 'Se connecter' })).toBeTruthy()
     expect(screen.getByTestId('location').textContent).toBe(
-      `/login?next=${encodeURIComponent('/etablissement?onglet=a')}`,
+      `/login?next=${encodeURIComponent('/e/1/etablissement?onglet=a')}`,
     )
   })
 })

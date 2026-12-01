@@ -4,8 +4,8 @@
     "shell": {
       "skipToContent": "Aller au contenu",
       "mainNav": "Navigation principale",
-      "brandUnconfigured": "Établissement non configuré",
-      "documentTitle": "{page} · {app}"
+      "documentTitle": "{page} · {app}",
+      "brandMenu": "Établissements accessibles"
     },
     "nav": {
       "months": "Mois de planification",
@@ -24,6 +24,10 @@
         "title": "Page introuvable",
         "body": "Cette page n'existe pas.",
         "back": "Revenir aux mois de planification"
+      },
+      "chooseEstablishment": {
+        "title": "Choix de l'établissement",
+        "none": "Aucun établissement ne vous est encore ouvert. Contactez la personne qui gère l'application."
       }
     },
     "toast": {
@@ -55,6 +59,10 @@
       "sessionUnavailable": "Serveur indisponible. Réessayer plus tard.",
       "loginUnavailable": "Connexion impossible. Réessayer.",
       "signedInAs": "Connecté en tant que {username}"
+    },
+    "establishments": {
+      "loading": "Chargement des établissements…",
+      "unavailable": "Établissements indisponibles. Réessayer plus tard."
     }
   },
   "codes": {
@@ -68,6 +76,7 @@
     "ORIGINE_REFUSEE": "Requête refusée : origine non autorisée.",
     "MOT_DE_PASSE_TROP_COURT": "Le mot de passe doit compter au moins {min_length} caractères.",
     "MOT_DE_PASSE_TROP_COURANT": "Ce mot de passe est trop courant. En choisir un autre.",
+    "ETABLISSEMENT_INTROUVABLE": "Cet établissement est introuvable.",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

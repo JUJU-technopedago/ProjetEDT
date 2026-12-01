@@ -25,6 +25,9 @@ class Code(StrEnum):
     MOT_DE_PASSE_TROP_COURT = "MOT_DE_PASSE_TROP_COURT"
     MOT_DE_PASSE_TROP_COURANT = "MOT_DE_PASSE_TROP_COURANT"
 
+    # Établissements (story 1.6) : inexistant ou non rattaché, même réponse.
+    ETABLISSEMENT_INTROUVABLE = "ETABLISSEMENT_INTROUVABLE"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

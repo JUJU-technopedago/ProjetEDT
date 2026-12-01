@@ -51,6 +51,20 @@ Pour remplacer le mot de passe (toutes les sessions sont fermées) :
 docker compose exec server edt create-account --reset --username julien
 ```
 
+## Établissements
+
+Chaque établissement (Alliance) a ses données isolées ; un compte ne voit que les établissements auxquels il est rattaché, et sans rattachement il voit « Aucun établissement ne vous est encore ouvert ». Créer l'établissement (l'identifiant est affiché), puis y rattacher le compte :
+
+```sh
+docker compose exec server edt create-establishment "Alliance de Lyon"   # → identifiant 1
+docker compose exec server edt grant --username julien --establishment 1
+docker compose exec server edt list-establishments                     # identifiant, nom, comptes
+```
+
+`edt revoke --username julien --establishment 1` retire le rattachement ; il prend effet à la requête suivante du compte. `grant` et `revoke` sont idempotents ; un compte ou un établissement inconnu est refusé sans rien écrire. Le nom (80 caractères au plus) n'a pas à être unique.
+
+**Mise à jour vers la version multi-établissements (migration `0002`) :** la migration ne crée aucun établissement ni rattachement. Juste après `docker compose up -d`, lancer `create-establishment` puis `grant` pour chaque compte existant ; d'ici là, le compte voit « Aucun établissement ».
+
 ## Mettre à jour
 
 Chaque tag de version `vX.Y.Z` poussé sur GitHub publie l'image `X.Y.Z` et `latest` (amd64 et arm64), après les tests et un test de fumée sur chaque architecture. `latest` suit **le dernier tag de version poussé**, pas le plus grand numéro : ne jamais pousser un tag de correctif plus ancien (ex. `v0.1.3`) après un plus récent (ex. `v0.2.0`), sinon `latest` reculerait. Avec `EDT_IMAGE_TAG=latest` (ou en posant la nouvelle version dans `.env`) :

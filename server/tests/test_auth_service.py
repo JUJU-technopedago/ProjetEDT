@@ -132,9 +132,17 @@ def test_creation_du_compte_unique(service: AuthService, accounts: FakeAccounts)
     assert account.password_hash == f"hash:{PASSWORD}"
 
 
-def test_un_seul_compte(service: AuthService, with_account: None) -> None:
+def test_identifiant_deja_pris(service: AuthService, with_account: None) -> None:
     with pytest.raises(AccountAlreadyExistsError):
-        service.create_account("autre", PASSWORD)
+        service.create_account("julien", PASSWORD)
+
+
+def test_plusieurs_comptes(
+    service: AuthService, accounts: FakeAccounts, with_account: None
+) -> None:
+    service.create_account("claire", PASSWORD)
+
+    assert sorted(a.username for a in accounts.rows.values()) == ["claire", "julien"]
 
 
 @pytest.mark.parametrize(

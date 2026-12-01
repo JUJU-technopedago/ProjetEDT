@@ -35,6 +35,9 @@ export const noContent = () => new Response(null, { status: 204 })
 
 export const SESSION = { username: 'julien', expires_at: '2026-11-30T03:00:00Z' }
 
+export const LYON = { id: 1, name: 'Alliance de Lyon' }
+export const NICE = { id: 2, name: 'Alliance de Nice' }
+
 /** Affiche le chemin courant du routeur, pour vérifier les redirections. */
 export function LocationProbe() {
   const location = useLocation()

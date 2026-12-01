@@ -1,4 +1,4 @@
-"""Cas d'usage de l'authentification : compte unique, connexion, session glissante."""
+"""Cas d'usage de l'authentification : comptes, connexion, session glissante."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ class AuthError(Exception):
 
 
 class AccountAlreadyExistsError(Exception):
-    """Un compte existe déjà : l'application n'en accepte qu'un."""
+    """Un compte porte déjà cet identifiant."""
 
 
 class AccountNotFoundError(Exception):
@@ -47,6 +47,7 @@ class NewSession:
 @dataclass(frozen=True, slots=True)
 class SessionInfo:
     token_hash: str
+    account_id: int
     username: str
     expires_at: datetime
 
@@ -176,8 +177,8 @@ class AuthService:
             raise AuthError(code, params)
 
     def create_account(self, username: str, password: str) -> None:
-        """Crée le compte unique ; refuse s'il en existe déjà un."""
-        if self._accounts.count() > 0:
+        """Crée un compte ; refuse si l'identifiant est déjà pris (story 1.6 : plusieurs comptes)."""
+        if self._accounts.get_by_username(username) is not None:
             raise AccountAlreadyExistsError
         self._check_password(password)
         self._accounts.add(username, self._hasher.hash(password), self._clock.now())
@@ -247,7 +248,12 @@ class AuthService:
             raise AuthError(Code.SESSION_EXPIREE)
         expires_at = self._expiry(now)
         self._sessions.touch(token_hash, expires_at, now)
-        return SessionInfo(token_hash=token_hash, username=session.username, expires_at=expires_at)
+        return SessionInfo(
+            token_hash=token_hash,
+            account_id=session.account_id,
+            username=session.username,
+            expires_at=expires_at,
+        )
 
     def logout(self, token_hash: str) -> None:
         self._sessions.delete(token_hash)

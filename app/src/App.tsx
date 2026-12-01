@@ -1,14 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { isLoginPath, setUnauthenticatedHandler } from './api/client'
 import { LoginPage } from './features/auth/LoginPage'
 import { RequireSession } from './features/auth/RequireSession'
 import { loginUrl } from './features/auth/next'
 import { EstablishmentPage } from './features/establishment/EstablishmentPage'
+import { ChooseEstablishmentPage } from './features/establishments/ChooseEstablishmentPage'
+import { EstablishmentRedirect } from './features/establishments/EstablishmentRedirect'
+import { EstablishmentScope } from './features/establishments/EstablishmentScope'
+import { establishmentPath } from './features/establishments/establishments'
 import { MonthsPage } from './features/months/MonthsPage'
-import { AppLayout } from './features/shell/AppLayout'
 import { NotFoundPage } from './features/shell/NotFoundPage'
+import { StandalonePage } from './features/shell/StandalonePage'
 
 /** Branche la redirection 401 de l'intercepteur sur le routeur. */
 function useUnauthenticatedRedirect() {
@@ -30,6 +34,12 @@ function useUnauthenticatedRedirect() {
   }, [navigate, queryClient])
 }
 
+/** Route inconnue dans la coquille d'un établissement : retour à ses mois de planification. */
+function EstablishmentNotFound() {
+  const { establishmentId } = useParams()
+  return <NotFoundPage backTo={establishmentPath(Number(establishmentId))} />
+}
+
 function App() {
   useUnauthenticatedRedirect()
   return (
@@ -39,14 +49,29 @@ function App() {
         path="/"
         element={
           <RequireSession>
-            <AppLayout />
+            <Outlet />
           </RequireSession>
         }
       >
-        <Route index element={<Navigate to="/mois" replace />} />
-        <Route path="mois" element={<MonthsPage />} />
-        <Route path="etablissement" element={<EstablishmentPage />} />
-        <Route path="*" element={<NotFoundPage />} />
+        {/* `/` et anciens liens : établissement résolu (dernier mémorisé, sinon le seul). */}
+        <Route index element={<EstablishmentRedirect />} />
+        <Route path="mois" element={<EstablishmentRedirect section="mois" />} />
+        <Route path="etablissement" element={<EstablishmentRedirect section="etablissement" />} />
+        <Route path="etablissements" element={<ChooseEstablishmentPage />} />
+        <Route path="e/:establishmentId" element={<EstablishmentScope />}>
+          <Route index element={<Navigate to="mois" replace />} />
+          <Route path="mois" element={<MonthsPage />} />
+          <Route path="etablissement" element={<EstablishmentPage />} />
+          <Route path="*" element={<EstablishmentNotFound />} />
+        </Route>
+        <Route
+          path="*"
+          element={
+            <StandalonePage>
+              <NotFoundPage />
+            </StandalonePage>
+          }
+        />
       </Route>
     </Routes>
   )

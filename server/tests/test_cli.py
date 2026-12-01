@@ -54,6 +54,26 @@ def test_creation_quand_un_compte_existe_conseille_reset(
     assert query(database_path, "SELECT COUNT(*) FROM account") == [(1,)]
 
 
+def test_creation_d_un_second_compte(
+    database_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _create(monkeypatch) == 0
+
+    assert (
+        _run(
+            monkeypatch,
+            ["create-account", "--username", "claire", "--password-stdin"],
+            f"{PASSWORD}\n",
+        )
+        == 0
+    )
+
+    assert query(database_path, "SELECT username FROM account ORDER BY username") == [
+        ("claire",),
+        ("julien",),
+    ]
+
+
 def test_reinitialisation_remplace_le_hash_et_supprime_les_sessions(
     database_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

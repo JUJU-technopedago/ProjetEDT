@@ -21,13 +21,18 @@ from edt.adapters.db.engine import (
     create_sqlite_engine,
     upgrade_database,
 )
-from edt.adapters.db.repositories import SqlAccountRepository, SqlSessionRepository
+from edt.adapters.db.repositories import (
+    SqlAccountRepository,
+    SqlEstablishmentRepository,
+    SqlSessionRepository,
+)
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.application.auth import AuthService, SystemClock
+from edt.application.establishments import EstablishmentService
 from edt.config import Settings, get_settings
 from edt.domain.codes import Code
 from edt.logging_config import configure_logging
-from edt.web import auth
+from edt.web import auth, establishments
 from edt.web.access_log import AccessLogMiddleware
 from edt.web.errors import ApiError, ErrorResponse, error_response
 from edt.web.security import SecurityMiddleware
@@ -63,6 +68,7 @@ def get_health() -> HealthResponse:
 
 
 router.include_router(auth.router)
+router.include_router(establishments.router)
 
 
 async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
@@ -112,12 +118,19 @@ def _lifespan(settings: Settings):  # noqa: ANN202
             engine.dispose()
             raise
         session_factory = create_session_factory(engine)
+        accounts = SqlAccountRepository(session_factory)
+        clock = SystemClock()
         application.state.auth_service = AuthService(
-            accounts=SqlAccountRepository(session_factory),
+            accounts=accounts,
             sessions=SqlSessionRepository(session_factory),
             hasher=Argon2idPasswordHasher(),
-            clock=SystemClock(),
+            clock=clock,
             session_ttl=timedelta(hours=settings.session_ttl_hours),
+        )
+        application.state.establishment_service = EstablishmentService(
+            accounts=accounts,
+            establishments=SqlEstablishmentRepository(session_factory),
+            clock=clock,
         )
         try:
             yield

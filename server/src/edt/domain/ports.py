@@ -30,8 +30,6 @@ class AuthSession:
 
 
 class AccountRepository(Protocol):
-    def count(self) -> int: ...
-
     def get_by_username(self, username: str) -> Account | None: ...
 
     def add(self, username: str, password_hash: str, created_at: datetime) -> Account: ...
@@ -57,6 +55,47 @@ class SessionRepository(Protocol):
     def delete_all_for_account(self, account_id: int) -> None: ...
 
     def delete_expired(self, now: datetime) -> None: ...
+
+
+# --- Établissements (story 1.6) -------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Establishment:
+    """Établissement (Alliance) dont les données sont isolées des autres."""
+
+    id: int
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class EstablishmentMembers:
+    """Établissement et identifiants des comptes qui y sont rattachés."""
+
+    establishment: Establishment
+    usernames: tuple[str, ...]
+
+
+class EstablishmentRepository(Protocol):
+    def add(self, name: str, created_at: datetime) -> Establishment: ...
+
+    def get(self, establishment_id: int) -> Establishment | None: ...
+
+    def list_with_members(self) -> list[EstablishmentMembers]: ...
+
+    def list_for_account(self, account_id: int) -> list[Establishment]: ...
+
+    def get_for_account(self, account_id: int, establishment_id: int) -> Establishment | None:
+        """L'établissement s'il existe et si le compte y est rattaché, ``None`` sinon."""
+        ...
+
+    def grant(self, account_id: int, establishment_id: int) -> bool:
+        """Rattache le compte ; ``False`` s'il l'était déjà."""
+        ...
+
+    def revoke(self, account_id: int, establishment_id: int) -> bool:
+        """Retire le rattachement ; ``False`` s'il n'existait pas."""
+        ...
 
 
 class PasswordHasher(Protocol):

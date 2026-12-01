@@ -14,12 +14,17 @@ globalThis.Request = class extends NativeRequest {
 
 // Importé après la pose du simulacre (import dynamique : les imports statiques sont remontés).
 const { setUnauthenticatedHandler } = await import('../api/client')
+const { resetPageTitleFocus } = await import('../features/shell/page-focus')
 
 beforeEach(() => {
   vi.mocked(globalThis.fetch).mockReset()
   // Par défaut, pas de rechargement de page (non pris en charge par jsdom) ;
   // l'application et les tests qui le vérifient installent leur propre gestionnaire.
   setUnauthenticatedHandler(() => {})
+  // Dernier établissement mémorisé : aucun d'un test à l'autre.
+  window.localStorage.clear()
+  // Chaque rendu repart d'un premier chargement (focus du <h1> seulement après navigation).
+  resetPageTitleFocus()
 })
 
 afterEach(() => {

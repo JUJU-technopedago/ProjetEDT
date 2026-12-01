@@ -1,6 +1,8 @@
 """Ligne de commande ``edt``.
 
 ``edt create-account --username NOM [--reset] [--password-stdin]``
+``edt create-establishment NOM`` · ``edt list-establishments``
+``edt grant|revoke --username NOM --establishment ID``
 ``edt backup run|daemon|list|keygen``
 ``edt backup restore (--latest | --local FICHIER | OBJET) [--identity FICHIER | --identity-stdin] [--yes]``
 
@@ -14,7 +16,8 @@ import argparse
 import getpass
 import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import timedelta
 
 from edt.adapters.crypto.age import AgeDecryptor, AgeEncryptor, InvalidKeyError, generate_keypair
@@ -25,7 +28,11 @@ from edt.adapters.db.engine import (
     create_sqlite_engine,
     upgrade_database,
 )
-from edt.adapters.db.repositories import SqlAccountRepository, SqlSessionRepository
+from edt.adapters.db.repositories import (
+    SqlAccountRepository,
+    SqlEstablishmentRepository,
+    SqlSessionRepository,
+)
 from edt.adapters.db.snapshot import SqliteBackupDatabase
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.adapters.storage.s3 import S3BackupStorage
@@ -41,6 +48,12 @@ from edt.application.backup import (
     BackupService,
     RestoreService,
     run_daemon,
+)
+from edt.application.establishments import (
+    EstablishmentNameError,
+    EstablishmentNotFoundError,
+    EstablishmentService,
+    UnknownAccountError,
 )
 from edt.config import BackupSettings, MissingSettingError, get_backup_settings, get_settings
 from edt.domain.codes import Code
@@ -98,10 +111,10 @@ def _create_account(args: argparse.Namespace) -> str:
         if args.reset:
             if accounts.get_by_username(username) is None:
                 raise CliError(f"Aucun compte « {username} ». Rien n'a été écrit.")
-        elif accounts.count() > 0:
+        elif accounts.get_by_username(username) is not None:
             raise CliError(
-                "Un compte existe déjà. Pour changer son mot de passe : "
-                "edt create-account --reset --username <identifiant>"
+                f"Le compte « {username} » existe déjà. Pour changer son mot de passe : "
+                f"edt create-account --reset --username {username}"
             )
 
         password = _read_password(args.password_stdin)
@@ -113,8 +126,8 @@ def _create_account(args: argparse.Namespace) -> str:
             return f"Compte « {username} » créé."
         except AccountAlreadyExistsError:
             raise CliError(
-                "Un compte existe déjà. Pour changer son mot de passe : "
-                "edt create-account --reset --username <identifiant>"
+                f"Le compte « {username} » existe déjà. Pour changer son mot de passe : "
+                f"edt create-account --reset --username {username}"
             ) from None
         except AccountNotFoundError:
             raise CliError(f"Aucun compte « {username} ». Rien n'a été écrit.") from None
@@ -123,6 +136,116 @@ def _create_account(args: argparse.Namespace) -> str:
             raise CliError(f"Refusé ({exc.code.value}) : {message} Rien n'a été écrit.") from None
     finally:
         engine.dispose()
+
+
+# --- Établissements ---------------------------------------------------------------------
+
+
+@contextmanager
+def _establishment_service() -> Iterator[EstablishmentService]:
+    """Ouvre la base (migrée au besoin, comme ``create-account``) et le service."""
+    engine = create_sqlite_engine(get_settings().database_path)
+    try:
+        try:
+            upgrade_database(engine)
+        except (MigrationBackupError, DatabaseNewerThanCodeError) as exc:
+            raise CliError(str(exc)) from None
+        session_factory = create_session_factory(engine)
+        yield EstablishmentService(
+            accounts=SqlAccountRepository(session_factory),
+            establishments=SqlEstablishmentRepository(session_factory),
+            clock=SystemClock(),
+        )
+    finally:
+        engine.dispose()
+
+
+def _create_establishment(args: argparse.Namespace) -> str:
+    with _establishment_service() as service:
+        try:
+            establishment = service.create(args.name)
+        except EstablishmentNameError as exc:
+            raise CliError(f"{exc} Rien n'a été écrit.") from None
+    return f"Établissement « {establishment.name} » créé : identifiant {establishment.id}."
+
+
+def _list_establishments(_args: argparse.Namespace) -> str:
+    with _establishment_service() as service:
+        rows = service.list_with_members()
+    if not rows:
+        return "Aucun établissement."
+    lines = ["identifiant\tnom\tcomptes"]
+    for row in rows:
+        accounts = ", ".join(row.usernames) or "(aucun compte)"
+        lines.append(f"{row.establishment.id}\t{row.establishment.name}\t{accounts}")
+    return "\n".join(lines)
+
+
+def _membership(args: argparse.Namespace, *, grant: bool) -> str:
+    username = args.username.strip()
+    if not username:
+        raise CliError("L'identifiant ne peut pas être vide. Rien n'a été écrit.")
+    try:
+        establishment_id = int(args.establishment)
+    except ValueError:
+        raise CliError(
+            f"Aucun établissement d'identifiant « {args.establishment} » "
+            "(cf. edt list-establishments). Rien n'a été écrit."
+        ) from None
+    with _establishment_service() as service:
+        try:
+            if grant:
+                establishment, changed = service.grant(username, establishment_id)
+            else:
+                establishment, changed = service.revoke(username, establishment_id)
+        except UnknownAccountError:
+            raise CliError(f"Aucun compte « {username} ». Rien n'a été écrit.") from None
+        except EstablishmentNotFoundError:
+            raise CliError(
+                f"Aucun établissement d'identifiant « {establishment_id} » "
+                "(cf. edt list-establishments). Rien n'a été écrit."
+            ) from None
+    target = f"« {establishment.name} » ({establishment.id})"
+    if grant:
+        if changed:
+            return f"Compte « {username} » rattaché à l'établissement {target}."
+        return f"Compte « {username} » déjà rattaché à l'établissement {target}."
+    if changed:
+        return f"Compte « {username} » retiré de l'établissement {target}."
+    return f"Compte « {username} » n'était pas rattaché à l'établissement {target}."
+
+
+def _grant(args: argparse.Namespace) -> str:
+    return _membership(args, grant=True)
+
+
+def _revoke(args: argparse.Namespace) -> str:
+    return _membership(args, grant=False)
+
+
+def _add_establishment_commands(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    create = commands.add_parser(
+        "create-establishment",
+        allow_abbrev=False,
+        help="créer un établissement et afficher son identifiant",
+    )
+    create.add_argument("name", metavar="nom", help="nom de l'établissement (80 caractères au plus)")
+    create.set_defaults(handler=_create_establishment)
+    commands.add_parser(
+        "list-establishments",
+        allow_abbrev=False,
+        help="lister les établissements (identifiant, nom, comptes rattachés)",
+    ).set_defaults(handler=_list_establishments)
+    for name, handler, text in (
+        ("grant", _grant, "rattacher un compte à un établissement"),
+        ("revoke", _revoke, "retirer un compte d'un établissement"),
+    ):
+        parser = commands.add_parser(name, allow_abbrev=False, help=text)
+        parser.add_argument("--username", required=True, help="identifiant de connexion")
+        parser.add_argument(
+            "--establishment", required=True, metavar="ID", help="identifiant de l'établissement"
+        )
+        parser.set_defaults(handler=handler)
 
 
 # --- edt backup ------------------------------------------------------------------------
@@ -330,7 +453,7 @@ def build_parser() -> argparse.ArgumentParser:
     create = commands.add_parser(
         "create-account",
         allow_abbrev=False,
-        help="créer le compte unique, ou remplacer son mot de passe avec --reset",
+        help="créer un compte, ou remplacer son mot de passe avec --reset",
     )
     create.add_argument("--username", required=True, help="identifiant de connexion")
     create.add_argument(
@@ -344,6 +467,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="lire le mot de passe sur l'entrée standard (première ligne)",
     )
     create.set_defaults(handler=_create_account)
+    _add_establishment_commands(commands)
     _add_backup_commands(commands)
     return parser
 

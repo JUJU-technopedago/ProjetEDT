@@ -2,9 +2,13 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import App from '@/App'
-import { SESSION, apiError, json, mockApi, noContent, renderWithProviders } from '@/test/http'
+import { LYON, SESSION, apiError, json, mockApi, noContent, renderWithProviders } from '@/test/http'
 
-const signedIn = () => mockApi({ 'GET /api/auth/session': () => json(200, SESSION) })
+const signedIn = (establishments = [LYON]) =>
+  mockApi({
+    'GET /api/auth/session': () => json(200, SESSION),
+    'GET /api/establishments': () => json(200, establishments),
+  })
 
 function navLink(name: string) {
   const nav = screen.getByRole('navigation', { name: 'Navigation principale' })
@@ -14,44 +18,56 @@ function navLink(name: string) {
 }
 
 describe('coquille', () => {
-  it('accueil : / redirige vers /mois, entrée « Mois de planification » active', async () => {
+  it('accueil : / mène à /e/1/mois, entrée « Mois de planification » active', async () => {
     signedIn()
     renderWithProviders(<App />, { entry: '/' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Mois de planification' })).toBeTruthy()
-    expect(screen.getByTestId('location').textContent).toBe('/mois')
+    expect(screen.getByTestId('location').textContent).toBe('/e/1/mois')
     expect(screen.getByText('Aucun mois de planification.')).toBeTruthy()
     expect(navLink('Mois de planification').getAttribute('aria-current')).toBe('page')
+    expect(navLink('Mois de planification').getAttribute('href')).toBe('/e/1/mois')
     expect(navLink('Établissement').getAttribute('aria-current')).toBeNull()
     expect(screen.getByText('Connecté en tant que julien')).toBeTruthy()
     // L'indicateur d'état du serveur a disparu de l'interface.
     expect(screen.queryByText(/Serveur disponible|État du serveur/)).toBeNull()
   })
 
-  it('navigation : clic sur « Établissement », aria-current déplacé', async () => {
+  it('navigation : clic sur « Établissement », aria-current déplacé, focus sur le <h1>', async () => {
     signedIn()
-    renderWithProviders(<App />, { entry: '/mois' })
+    renderWithProviders(<App />, { entry: '/e/1/mois' })
     await screen.findByRole('heading', { level: 1, name: 'Mois de planification' })
 
     await userEvent.setup().click(navLink('Établissement'))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Établissement' })).toBeTruthy()
-    expect(screen.getByTestId('location').textContent).toBe('/etablissement')
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Établissement' })
+    expect(screen.getByTestId('location').textContent).toBe('/e/1/etablissement')
     expect(screen.getByText("L'établissement n'est pas encore configuré.")).toBeTruthy()
     expect(navLink('Établissement').getAttribute('aria-current')).toBe('page')
     expect(navLink('Mois de planification').getAttribute('aria-current')).toBeNull()
     expect(document.title).toBe('Établissement · Emploi du temps')
+    await waitFor(() => expect(document.activeElement).toBe(heading))
   })
 
-  it('marque provisoire : « Établissement non configuré », lien vers /etablissement', async () => {
+  it('premier chargement : le focus reste en haut de page', async () => {
     signedIn()
-    renderWithProviders(<App />, { entry: '/mois' })
+    renderWithProviders(<App />, { entry: '/e/1/mois' })
+    await screen.findByRole('heading', { level: 1, name: 'Mois de planification' })
 
-    const brand = await screen.findByRole('link', { name: 'Établissement non configuré' })
-    expect(brand.getAttribute('href')).toBe('/etablissement')
+    expect(document.activeElement).toBe(document.body)
   })
 
-  it('non connecté : /login?next=/etablissement, puis retour sur /etablissement', async () => {
+  it('un seul établissement : la marque porte son nom, lien vers sa page Établissement', async () => {
+    signedIn()
+    renderWithProviders(<App />, { entry: '/e/1/mois' })
+
+    const brand = await screen.findByRole('link', { name: 'Alliance de Lyon' })
+    expect(brand.getAttribute('href')).toBe('/e/1/etablissement')
+    expect(screen.queryByRole('button', { name: 'Alliance de Lyon' })).toBeNull()
+    expect(screen.queryByText('Établissement non configuré')).toBeNull()
+  })
+
+  it('non connecté : /login?next=/e/1/etablissement, puis retour sur /e/1/etablissement', async () => {
     let signedInNow = false
     mockApi({
       'GET /api/auth/session': () =>
@@ -60,12 +76,13 @@ describe('coquille', () => {
         signedInNow = true
         return noContent()
       },
+      'GET /api/establishments': () => json(200, [LYON]),
     })
-    renderWithProviders(<App />, { entry: '/etablissement' })
+    renderWithProviders(<App />, { entry: '/e/1/etablissement' })
 
     await screen.findByRole('button', { name: 'Se connecter' })
     expect(screen.getByTestId('location').textContent).toBe(
-      `/login?next=${encodeURIComponent('/etablissement')}`,
+      `/login?next=${encodeURIComponent('/e/1/etablissement')}`,
     )
 
     const user = userEvent.setup()
@@ -74,31 +91,41 @@ describe('coquille', () => {
     await user.click(screen.getByRole('button', { name: 'Se connecter' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Établissement' })).toBeTruthy()
-    expect(screen.getByTestId('location').textContent).toBe('/etablissement')
+    expect(screen.getByTestId('location').textContent).toBe('/e/1/etablissement')
   })
 
-  it('route inconnue : page « introuvable » dans la coquille, lien vers /mois', async () => {
+  it("section inconnue : page « introuvable » dans la coquille, lien vers les mois de l'établissement", async () => {
     signedIn()
-    renderWithProviders(<App />, { entry: '/xyz' })
+    renderWithProviders(<App />, { entry: '/e/1/xyz' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Page introuvable' })).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Navigation principale' })).toBeTruthy()
     const back = screen.getByRole('link', { name: 'Revenir aux mois de planification' })
-    expect(back.getAttribute('href')).toBe('/mois')
+    expect(back.getAttribute('href')).toBe('/e/1/mois')
   })
 
-  it('/mois/xyz : page introuvable, aucune entrée marquée aria-current', async () => {
+  it('/e/1/mois/xyz : page introuvable, aucune entrée marquée aria-current', async () => {
     signedIn()
-    renderWithProviders(<App />, { entry: '/mois/xyz' })
+    renderWithProviders(<App />, { entry: '/e/1/mois/xyz' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Page introuvable' })).toBeTruthy()
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' })
     expect(nav.querySelectorAll('[aria-current]')).toHaveLength(0)
   })
 
-  it("clavier : ordre de tabulation = ordre de lecture, lien d'évitement en premier", async () => {
+  it('route inconnue hors établissement : page introuvable, lien vers /', async () => {
     signedIn()
     renderWithProviders(<App />, { entry: '/xyz' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Page introuvable' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull()
+    const back = screen.getByRole('link', { name: 'Revenir aux mois de planification' })
+    expect(back.getAttribute('href')).toBe('/')
+  })
+
+  it("clavier : ordre de tabulation = ordre de lecture, lien d'évitement en premier", async () => {
+    signedIn()
+    renderWithProviders(<App />, { entry: '/e/1/xyz' })
     await screen.findByRole('heading', { level: 1, name: 'Page introuvable' })
     const user = userEvent.setup()
 
@@ -110,7 +137,7 @@ describe('coquille', () => {
 
     expect(order).toEqual([
       'Aller au contenu',
-      'Établissement non configuré',
+      'Alliance de Lyon',
       'Mois de planification',
       'Établissement',
       'Se déconnecter',
@@ -120,7 +147,7 @@ describe('coquille', () => {
 
   it("lien d'évitement : envoie le focus sur le contenu principal", async () => {
     signedIn()
-    renderWithProviders(<App />, { entry: '/mois' })
+    renderWithProviders(<App />, { entry: '/e/1/mois' })
     await screen.findByRole('heading', { level: 1, name: 'Mois de planification' })
     const user = userEvent.setup()
 

@@ -18,7 +18,7 @@ Les termes du glossaire du PRD (§3) sont repris tels quels : Responsable planni
 - **Forme** : une application web sur **ordinateur**, dans un navigateur récent (Chrome, Edge, Firefox), sur un écran d'au moins 1280 px de large. Il n'y a ni tablette ni mobile en V1 (PRD §5).
 - **Système d'interface** : shadcn/ui sur React + Vite + TypeScript + Tailwind, à partir du modèle `app/` (validé par Julien ; versions à fixer en architecture). Les comportements par défaut de shadcn s'appliquent. Cette spine ne décrit que les écarts.
 - **Identité visuelle** : `DESIGN.md`.
-- **Établissement** : un seul par installation (PRD §3 et §8.2) et un seul compte (FR-27). Le nom, le pays et le logo de l'établissement sont réglables (le logo est un ajout UX, absent du PRD), et aucun texte de l'interface ne mentionne une Alliance précise.
+- **Établissement** : une installation en accueille plusieurs, isolés les uns des autres ; un compte accède à un ou plusieurs établissements (PRD §3, FR-27, FR-28). Le nom, le pays et le logo de l'établissement sont réglables (le logo est un ajout UX, absent du PRD), et aucun texte de l'interface ne mentionne une Alliance précise.
 - **Langue et formats** : l'interface est en français en V1 et prête à être traduite. Voir la section Internationalisation.
 
 ## Information Architecture
