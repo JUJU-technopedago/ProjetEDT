@@ -14,81 +14,78 @@ context:
 
 ## Intent
 
-**Problem:** La page Établissement n'est qu'un état vide et la marque affiche « Établissement non configuré » : rien ne permet de saisir le nom, le pays, la zone, le seuil de dépassement ni le logo, dont dépendent la marque, les jours fériés (2.6), le contrôle C-6 et les exports (FR-3, FR-4, UX-DR6, UX-DR8, UX-DR16, UX-DR33).
+**Problem:** La page Établissement d'un établissement n'est qu'un état vide : rien ne permet de régler le nom, le pays, la zone, le seuil de dépassement ni le logo de l'établissement actif, dont dépendent la marque, les jours fériés (2.6), le contrôle C-6 et les exports (FR-3, FR-4, UX-DR6, UX-DR8, UX-DR16, UX-DR33). La SPA ne réagit pas non plus quand l'accès à l'établissement est retiré en cours de session.
 
-**Approach:** Poser la page Établissement à cinq onglets (onglet dans l'URL, icône d'état et résumé calculés par le serveur), l'onglet Réglages avec enregistrement explicite dans une table `establishment`, l'envoi d'un logo PNG/SVG (SVG converti en PNG) stocké en base, la marque de la barre latérale alimentée par ces valeurs, et l'ouverture automatique sur Réglages au premier lancement.
+**Approach:** Poser la page Établissement à cinq onglets (onglet dans l'URL, état et résumé calculés par le serveur) et l'onglet Réglages avec enregistrement explicite sur la ligne `establishment` créée en 1.6, l'envoi d'un logo PNG/SVG (SVG converti en PNG) stocké en base, la marque alimentée par ces valeurs, l'entrée sur Réglages tant que le pays n'est pas réglé, et une gestion commune de `404 ETABLISSEMENT_INTROUVABLE` dans la SPA.
 
 ## Boundaries & Constraints
 
 **Always:**
-- **Serveur (hexagonal) :** règles pures dans `domain/establishment.py` (nom 1–80 caractères après nettoyage des espaces ; pays dans la liste supportée ; zone obligatoire pour `FR` et seulement pour `FR`, parmi les zones de `calendrier.api.gouv.fr` ; seuil entier 0–100) ; cas d'usage `application/establishment.py` ; dépôt SQLAlchemy dans `adapters/db/` ; conversion d'image dans un adaptateur `adapters/images/` (`resvg-py` pour SVG → PNG, `Pillow` pour valider le PNG ; contrats import-linter « seulement dans `adapters.images` »).
-- **Table `establishment`** (migration `0002`) : une seule ligne (l'unicité est une règle du cas d'usage, pas du schéma), `name`, `country_code` (ISO 3166-1 alpha-2), `holiday_zone` (nullable), `overtime_threshold_pct` (défaut 0, `CHECK` 0–100), `logo_png` (BLOB nullable), `updated_at` (UTC). Liste des pays supportés : France plus les pays de Nager.Date, figée dans `domain/` ; libellés affichés par `Intl.DisplayNames('fr')`.
-- **API** (protégée) : `GET /api/establishment` (`null` tant que rien n'est enregistré, sinon les réglages et `has_logo`) ; `PUT /api/establishment` (crée ou remplace les réglages, sans le logo) ; `PUT /api/establishment/logo` (corps binaire, `Content-Type` `image/png` ou `image/svg+xml`, 1 Mo au plus) ; `DELETE /api/establishment/logo` ; `GET /api/establishment/logo` (`image/png`, 404 sans logo) ; `GET /api/establishment/tabs` : pour chaque onglet, `{tab, state, summary: {code, params}}`, `state` ∈ `todo|done|warning|blocking`. Codes : `NOM_ETABLISSEMENT_INVALIDE`, `PAYS_NON_SUPPORTE`, `ZONE_INVALIDE`, `SEUIL_HORS_BORNES`, `LOGO_TROP_LOURD`, `LOGO_FORMAT_REFUSE`, `ETABLISSEMENT_NON_CONFIGURE` (logo envoyé avant les réglages) — en 422, avec `{code, params}`.
-- **Logo :** PNG gardé tel quel s'il est valide ; SVG converti en PNG de 256 px de haut (sans charger de ressource externe) ; seul le PNG est stocké. Fichier illisible, autre format ou plus d'1 Mo → refus, logo précédent conservé.
-- **Onglets :** `/etablissement?onglet=reglages|types-de-cours|salles|professeurs|jours-feries` (défaut `reglages`, valeur inconnue → `reglages`) ; barre d'onglets avec état réutilisable (`features/establishment/StatusTabs`) : icône + libellé + résumé en `typo-label` sous le libellé, état aussi en texte accessible. Réglages : `done` quand nom et pays sont enregistrés (résumé « Alliance de Lyon · France »), sinon `todo` (« À faire ») ; les quatre autres onglets : `todo` avec un état vide rédigé (« Arrive avec la gestion des salles. »…).
-- **Formulaire Réglages :** champs nom, pays (`Combobox` filtrable), zone (seulement pour la France), seuil (« % », entier), logo (aperçu, « Remplacer », « Retirer ») ; bouton « Enregistrer » (seul bouton principal), désactivé sans modification ; erreurs du serveur sous le champ concerné, saisie conservée ; succès : Toast « Réglages enregistrés. », marque et onglets rafraîchis.
-- **Marque :** nom de l'établissement (et logo ≤ 32 px de haut s'il existe) dans la barre latérale ; « Établissement non configuré » tant que `GET /api/establishment` vaut `null`.
-- **Premier lancement :** tant que l'établissement n'est pas configuré, `/` mène à `/etablissement?onglet=reglages` (au lieu de `/mois`).
-- Textes dans `i18n/fr.json`, nouveaux codes au registre ; `schema.d.ts` régénéré.
+- **Décisions (2026-12-01) :** spec réécrite sur l'établissement actif de la story 1.6 (correction de cap) ; un seul bloc ; focus sur le `<h1>` à chaque navigation entre pages (déjà posé en 1.6, `page-focus.ts`), le changement d'onglet garde le focus sur l'onglet.
+- **Serveur (hexagonal) :** règles pures dans `domain/establishment.py` (nom 1–80 caractères après nettoyage des espaces, réutilisé par `create-establishment` ; pays dans la liste supportée ; zone obligatoire pour `FR` et seulement pour `FR`, parmi les zones de `calendrier.api.gouv.fr` ; seuil entier 0–100) ; cas d'usage dans `application/establishments.py` ; conversion d'image dans `adapters/images/` (`resvg-py` SVG → PNG, `Pillow` pour valider le PNG ; contrats import-linter « seulement dans `adapters.images` »).
+- **Table `establishment`** (migration `0003`, colonnes ajoutées, lignes existantes conservées) : `country_code` (ISO 3166-1 alpha-2, nullable tant que non réglé), `holiday_zone` (nullable), `overtime_threshold_pct` (défaut 0, `CHECK` 0–100), `logo_png` (BLOB nullable), `updated_at` (UTC). Pays supportés : France plus les pays de Nager.Date, figés dans `domain/` ; libellés par `Intl.DisplayNames('fr')`. Un établissement est **réglé** quand son pays l'est.
+- **API** (toutes sous `/api/establishments/{establishment_id}` avec `require_establishment`) : `GET …/settings` (`name`, `country_code`, `holiday_zone`, `overtime_threshold_pct`, `has_logo`) ; `PUT …/settings` (remplace nom, pays, zone, seuil, sans le logo) ; `PUT …/logo` (corps binaire, `Content-Type` `image/png` ou `image/svg+xml`, 1 Mo au plus) ; `DELETE …/logo` ; `GET …/logo` (`image/png`, 404 sans logo) ; `GET …/tabs` : pour chaque onglet `{tab, state, summary: {code, params}}`, `state` ∈ `todo|done|warning|blocking`. `GET /api/establishments` ajoute à chaque élément `configured` et `logo_version` (null sans logo, change à chaque envoi). Codes en 422 `{code, params}` : `NOM_ETABLISSEMENT_INVALIDE`, `PAYS_NON_SUPPORTE`, `ZONE_INVALIDE`, `SEUIL_HORS_BORNES`, `LOGO_TROP_LOURD`, `LOGO_FORMAT_REFUSE`. Test d'isolation A/B sur chaque nouvelle route.
+- **Logo :** PNG gardé tel quel s'il est valide ; SVG converti en PNG de 256 px de haut (sans ressource externe) ; seul le PNG est stocké. Fichier illisible, autre format ou plus d'1 Mo → refus, logo précédent conservé.
+- **Onglets :** `/e/{id}/etablissement?onglet=reglages|types-de-cours|salles|professeurs|jours-feries` (défaut et valeur inconnue → `reglages`) ; barre d'onglets réutilisable `features/establishment/StatusTabs` : icône + libellé + résumé en `typo-label`, état aussi en texte accessible. Réglages : `done` quand l'établissement est réglé (« Alliance de Lyon · France »), sinon `todo` (« À faire ») ; les quatre autres : `todo` avec un état vide rédigé.
+- **Formulaire Réglages :** nom, pays (`Combobox` filtrable), zone (France seulement), seuil (« % », entier), logo (aperçu, « Remplacer », « Retirer ») ; « Enregistrer » seul bouton principal, désactivé sans modification ; erreurs du serveur sous le champ, saisie conservée (`meta.ownErrorMessage`) ; succès : Toast « Réglages enregistrés. », marque, liste et onglets rafraîchis.
+- **Marque :** nom de l'établissement actif et logo ≤ 32 px de haut s'il existe (`GET …/logo?v={logo_version}`), dans le lien comme dans le menu.
+- **Entrée dans un établissement non réglé :** la résolution de `/`, la page de choix et le menu de la marque mènent à `/e/{id}/etablissement?onglet=reglages` au lieu de `/e/{id}/mois`.
+- **Accès retiré en cours de session :** toute réponse `404 ETABLISSEMENT_INTROUVABLE` invalide la liste des établissements et ramène à `/` (gestion commune dans `api/client.ts`, comme le 401).
+- Textes dans `i18n/fr.json`, codes au registre, `schema.d.ts` régénéré.
 
-**Never:** contenu des onglets Types de cours, Salles, Professeurs, Jours fériés (stories 2.2 à 2.6) ; chargement des jours fériés ; subdivision hors France ; plusieurs établissements ; validation du seuil côté SPA autre qu'un champ numérique (le serveur décide).
+**Never:** contenu des onglets Types de cours, Salles, Professeurs, Jours fériés (2.2 à 2.6) ; chargement des jours fériés ; subdivision hors France ; création, suppression ou partage d'établissement dans l'interface (CLI, epic 8) ; validation du seuil côté SPA autre qu'un champ numérique.
 
 ## I/O & Edge-Case Matrix
 
 | Scénario | Entrée / État | Résultat attendu | Erreur |
 |---|---|---|---|
-| Premier lancement | connecté, aucun établissement, ouvre `/` | `/etablissement?onglet=reglages`, Réglages « À faire », marque « Établissement non configuré » | — |
-| Enregistrer | nom « Alliance de Lyon », `FR`, `metropole`, seuil 10 | 200, ligne créée, Toast, marque « Alliance de Lyon », Réglages `done` « Alliance de Lyon · France » ; `/` → `/mois` | — |
-| Modifier | réglages existants, seuil 15 | même ligne mise à jour | — |
-| Seuil hors bornes | 101, -1 ou 12,5 | 422 `SEUIL_HORS_BORNES`, rien n'est écrit, saisie conservée, erreur sous le champ | — |
+| Entrée non réglée | établissement 1 sans pays, ouvre `/` | `/e/1/etablissement?onglet=reglages`, Réglages « À faire », marque au nom | — |
+| Enregistrer | « Alliance de Lyon », `FR`, `metropole`, 10 | 200, Toast, Réglages `done` « Alliance de Lyon · France » ; `/` → `/e/1/mois` | — |
+| Modifier | seuil 15 | même ligne mise à jour, `updated_at` change | — |
+| Seuil | 101, -1 ou 12,5 | 422 `SEUIL_HORS_BORNES`, rien n'est écrit, erreur sous le champ | — |
 | Zone | `FR` sans zone, ou `DE` avec zone | 422 `ZONE_INVALIDE` | — |
 | Pays | `XX` | 422 `PAYS_NON_SUPPORTE` | — |
-| Nom | vide ou espaces, ou > 80 caractères | 422 `NOM_ETABLISSEMENT_INVALIDE` | — |
-| Logo PNG | PNG valide de 200 Ko | stocké tel quel, affiché dans la marque (≤ 32 px de haut) | — |
-| Logo SVG | SVG valide | converti, PNG de 256 px de haut stocké | SVG illisible → `LOGO_FORMAT_REFUSE` |
-| Logo refusé | JPEG, ou PNG de 1,2 Mo | 422 `LOGO_FORMAT_REFUSE` / `LOGO_TROP_LOURD`, logo précédent conservé, message clair | — |
-| Logo trop tôt | aucun réglage enregistré | 422 `ETABLISSEMENT_NON_CONFIGURE` | — |
+| Nom | vide, espaces ou > 80 | 422 `NOM_ETABLISSEMENT_INVALIDE` | — |
+| Logo PNG | PNG valide de 200 Ko | stocké tel quel, affiché dans la marque | — |
+| Logo SVG | SVG valide | PNG de 256 px de haut stocké | SVG illisible → `LOGO_FORMAT_REFUSE` |
+| Logo refusé | JPEG, ou PNG de 1,2 Mo | 422 `LOGO_FORMAT_REFUSE` / `LOGO_TROP_LOURD`, logo précédent conservé | — |
 | Retirer le logo | `DELETE` | marque sans logo, `GET …/logo` → 404 | — |
-| Onglet dans l'URL | `?onglet=salles`, puis rechargement | onglet Salles ouvert, « à faire » | `?onglet=x` → Réglages |
+| Isolation | compte non rattaché à 2 | toutes les routes `…/2/settings|logo|tabs` → 404 `ETABLISSEMENT_INTROUVABLE` ; établissement 1 inchangé | — |
+| Accès retiré | sur `/e/2/etablissement`, accès révoqué, puis enregistrement | 404 → liste rafraîchie, retour à `/` | — |
+| Onglet dans l'URL | `?onglet=salles`, rechargement | onglet Salles ouvert, « à faire » | `?onglet=x` → Réglages |
 
 </frozen-after-approval>
 
-## Open Questions
-
-> **Décisions (2026-12-01)** : 1 → **(b)** `/bmad-correct-course` d'abord (multi-établissements), la 2.1 attend et sera réécrite ensuite ; 2 → **(a)** focus sur le `<h1>` de la nouvelle page ; 3 → **(a)** un seul bloc.
-
-1. **Commercialisation (multi-établissements)** — tu veux vendre le produit à terme (noté en 1.2). Cette story crée la première table métier. Options : (a) **continuer en V1** : une seule ligne `establishment`, sans identifiant de client dans les tables ; le passage à plusieurs établissements se fera plus tard par `/bmad-correct-course` et une migration ; (b) **faire d'abord `/bmad-correct-course`** (PRD, architecture, epics) avant d'écrire les tables de l'epic 2, pour les concevoir multi-établissements dès maintenant ; la story 2.1 attend.
-2. **Focus lors d'un changement de page** (différé en 1.3, utile dès maintenant avec la redirection du premier lancement) — options : (a) le focus va sur le titre `<h1>` de la nouvelle page, qui est lu par le lecteur d'écran (le changement d'onglet, lui, garde le focus sur l'onglet, comportement standard) ; (b) le focus reste sur le lien cliqué et le titre de la page est annoncé par une zone `aria-live`.
-3. **Taille de la spec (~2 300 tokens)** — options : (a) un seul bloc, comme jusqu'ici ; (b) scinder : 2.1a page à onglets + Réglages + marque + premier lancement, 2.1b logo.
-
 ## Code Map
 
+- `server/src/edt/adapters/db/models.py` (`EstablishmentRow` : `id`, `name`, `created_at`, `CHECK` nom non vide), `migrations/versions/0002_establishment.py` (modèle de migration) ; nouvelle `0003`, `down_revision="0002"` ; `tests/test_migrations.py` compare migrations et modèles.
+- `server/src/edt/adapters/db/repositories.py` -- `SqlEstablishmentRepository` (`get`, `get_for_account`, `list_for_account`…) : ajouter lecture/écriture des réglages et du logo.
+- `server/src/edt/application/establishments.py` -- `EstablishmentService` (`create` valide le nom à la main : passer par `domain/establishment.py`), `_sort_key` (tri sans accents) ; `domain/ports.py` (`Establishment`, `EstablishmentRepository`).
+- `server/src/edt/web/establishments.py` -- `require_establishment` (pose `request.state.establishment_id`), `EstablishmentResponse`, routeur `/establishments` : y ajouter les sous-routes ou un module voisin inclus dans `web/app.py`.
+- `server/src/edt/web/security.py` -- CSP `img-src 'self' data:` : le logo servi par l'API est autorisé.
 - `server/src/edt/domain/codes.py`, `i18n/fr.json` -- registre et catalogue (test bidirectionnel).
-- `server/src/edt/adapters/db/models.py`, `repositories.py`, `migrations/versions/` -- modèles et dépôts existants (`account`, `auth_session`) ; ajouter `0002_establishment` ; `test_migrations.py` compare migrations et modèles ; la sauvegarde avant migration (1.4) s'appliquera à cette migration.
-- `server/src/edt/web/app.py` -- routeur `/api` protégé, `error_response`, `ApiError` ; ajouter `web/establishment.py` (routes) et l'inclure.
-- `server/src/edt/web/security.py` -- CSP `img-src 'self' data:` : le logo servi par `/api/establishment/logo` est autorisé.
-- `server/pyproject.toml` -- `resvg-py`, `pillow` ; contrats import-linter (listes `forbidden` à compléter avec `edt.adapters.images`).
-- `app/src/App.tsx` -- route index `Navigate to="/mois"` : la rendre conditionnelle à l'état de l'établissement.
-- `app/src/features/shell/AppLayout.tsx` -- marque provisoire (`app.shell.brandUnconfigured`) à alimenter par `GET /api/establishment`.
+- `server/pyproject.toml`, `uv.lock` -- `resvg-py`, `pillow` ; contrats import-linter (listes `forbidden`).
+- `server/tests/test_establishments.py` -- fixtures et helpers d'isolation A/B (`_ajouter_compte`, rattachements) à réutiliser.
+- `app/src/features/establishments/establishments.ts` -- `useEstablishments`, `establishmentPath`, `resolveEstablishment`, `rememberEstablishment` ; `EstablishmentRedirect.tsx`, `ChooseEstablishmentPage.tsx` ; `features/shell/AppLayout.tsx` (`Brand`, menu radio) : cible Réglages si non réglé, logo.
 - `app/src/features/establishment/EstablishmentPage.tsx` -- état vide à remplacer par la page à onglets.
-- `app/src/components/ui/tabs.tsx`, `combobox.tsx`, `button.tsx`, `toasts.ts` -- composants de 1.3 à réutiliser ; `query-client.ts` : formulaire Réglages avec ses propres erreurs → `meta: { ownErrorMessage: true }` pour les 422 (le Toast global ne couvre que réseau et 5xx).
-- `app/src/api/client.ts` -- `ApiRequestError(status, body)` à lever dans les `mutationFn`.
-- `app/src/lib/format.ts` -- formats `Intl` ; ajouter le nom du pays via `Intl.DisplayNames`.
+- `app/src/api/client.ts` -- middleware 401 (`setUnauthenticatedHandler`) : modèle pour le 404 `ETABLISSEMENT_INTROUVABLE` ; `ApiRequestError(status, body)` dans les `mutationFn` ; `App.tsx` (`useUnauthenticatedRedirect`).
+- `app/src/components/ui/tabs.tsx`, `combobox.tsx`, `button.tsx` ; `components/toasts.ts` ; `query-client.ts` (`meta.ownErrorMessage`) ; `lib/format.ts` (ajouter le nom du pays via `Intl.DisplayNames`).
+- `app/src/test/http.tsx` (`mockApi`, `LYON`, `NICE`, `renderWithProviders`) ; `features/establishments/establishments.test.tsx`.
 
 ## Tasks & Acceptance
 
 **Execution:**
 - [ ] `server/pyproject.toml`, `uv.lock` -- dépendances et contrats.
 - [ ] `server/src/edt/domain/establishment.py`, `domain/codes.py`, `i18n/fr.json` -- règles, pays et zones, codes.
-- [ ] `server/src/edt/adapters/db/` (modèle, dépôt, migration `0002`), `adapters/images/` -- persistance et conversion.
-- [ ] `server/src/edt/application/establishment.py` -- lire, enregistrer, logo, état des onglets.
-- [ ] `server/src/edt/web/establishment.py`, `app.py` -- routes ; `app/src/api/schema.d.ts` régénéré.
-- [ ] `app/src/features/establishment/` -- `EstablishmentPage` à onglets, `StatusTabs`, `SettingsForm`, `LogoField`, hooks de requêtes.
-- [ ] `app/src/features/shell/AppLayout.tsx`, `app/src/App.tsx` -- marque et premier lancement.
-- [ ] Tests -- serveur : une ligne de la matrice par test (règles pures, API) ; SPA : premier lancement, enregistrement, erreur sous le champ, onglet dans l'URL, marque.
+- [ ] `server/src/edt/adapters/db/` (modèle, dépôt, migration `0003`), `adapters/images/` -- persistance et conversion.
+- [ ] `server/src/edt/application/establishments.py` -- réglages, logo, état des onglets ; `create` sur la règle du domaine.
+- [ ] `server/src/edt/web/` -- routes, liste enrichie ; `app/src/api/schema.d.ts` régénéré.
+- [ ] `app/src/features/establishment/` -- `EstablishmentPage` à onglets, `StatusTabs`, `SettingsForm`, `LogoField`, hooks.
+- [ ] `app/src/features/establishments/`, `features/shell/AppLayout.tsx`, `api/client.ts`, `App.tsx` -- entrée sur Réglages si non réglé, logo de la marque, 404 commun.
+- [ ] Tests -- serveur : une ligne de la matrice par test, isolation A/B par route ; SPA : entrée non réglée, enregistrement, erreur sous le champ, onglet dans l'URL, marque et logo, accès retiré.
 
 **Acceptance Criteria:**
-- Given un clone propre, when `npm run dev` et connexion sur une base neuve, then la page Réglages s'ouvre, l'enregistrement met à jour la marque et l'onglet, et un logo SVG s'affiche dans la barre latérale.
+- Given une base neuve, un établissement créé par la CLI et un compte rattaché, when `npm run dev` et connexion, then Réglages s'ouvre, l'enregistrement met à jour la marque et l'onglet, et un logo SVG s'affiche dans la barre latérale.
 - Given la CI, when elle tourne, then pytest, import-linter, SPA, contrat, image, fumée et restauration passent.
 
 ## Implementation Notes
@@ -102,5 +99,5 @@ context:
 **Commands:**
 - `cd server && uv sync --locked && uv run pytest && uv run lint-imports` -- tout passe.
 - `cd app && npm run lint && npm run typecheck && npm test && npm run build` -- tout passe.
-- `npm --prefix app run gen:api && git diff --exit-code app/src/api/schema.d.ts` -- aucune différence.
+- `npm --prefix app run gen:api && git diff --exit-code app/src/api/schema.d.ts` -- aucune différence après commit.
 - `docker build -f deploy/Dockerfile -t edt:local . && deploy/smoke-test.sh edt:local && deploy/restore-test.sh edt:local` -- passe (dépendances natives de l'image).
