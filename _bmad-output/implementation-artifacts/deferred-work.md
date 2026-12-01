@@ -6,7 +6,7 @@
   evidence: Un nouveau paquet `edt.adapters.x` ou `edt.x` ne serait soumis à aucune interdiction ; à revoir à l'arrivée de SQLAlchemy (1.2) ou d'OR-Tools (4.2).
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
   summary: Préparer la commercialisation : plusieurs utilisateurs et rôles, plusieurs établissements clients isolés, double authentification, récupération du mot de passe par courriel, journal d'audit des connexions.
-  evidence: Julien veut commercialiser le produit à terme (2026-11-29) ; le PRD V1 prévoit un seul compte et un seul établissement. Changement de périmètre à traiter par `/bmad-correct-course` (PRD, architecture, epics). La story 1.2 garde un schéma qui accepte plusieurs comptes.
+  evidence: Julien veut commercialiser le produit à terme (2026-11-29) ; le PRD V1 prévoit un seul compte et un seul établissement. Changement de périmètre à traiter par `/bmad-correct-course` (PRD, architecture, epics). La story 1.2 garde un schéma qui accepte plusieurs comptes. **Traité le 2026-12-01** : `planning-artifacts/sprint-change-proposal-2026-12-01.md` (story 1.6, AD-19, epic 8).
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-2-se-connecter-avec-le-compte-unique.md`
   summary: Story 1.4 : embarquer les migrations dans le paquet (ou l'image) et résoudre `EDT_DATABASE_PATH` et les migrations sans chemin relatif aux sources ; déclarer Caddy comme proxy fiable (`X-Forwarded-For`) pour la limitation par IP ; vérifier que Caddy conserve `Host` (anti-CSRF) ; HSTS et CSP complète.
   evidence: `engine.py` utilise `Path(__file__).parents[4] / "migrations"` et `config.py` `parents[2] / "data"` ; l'anti-CSRF compare `Origin` à `Host` ; la limitation lit l'adresse du client TCP.
@@ -21,7 +21,7 @@
   evidence: Le serveur envoie l'échéance, aucun code SPA ne la lit ; utile dès les premières saisies (epic 2).
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-3-coquille-de-l-application-et-fondations-visuelles.md`
   summary: Gérer le focus et l'annonce lors d'une navigation interne (focus sur le `<h1>` ou `<main>`, ou annonce `aria-live` du titre de la page).
-  evidence: Après un clic dans la barre latérale, le focus reste sur le lien et rien n'est annoncé au lecteur d'écran ; l'UX ne tranche pas le motif. À décider avant les pages à onglets (epic 2).
+  evidence: Après un clic dans la barre latérale, le focus reste sur le lien et rien n'est annoncé au lecteur d'écran ; l'UX ne tranche pas le motif. À décider avant les pages à onglets (epic 2). **Tranché le 2026-12-01** : focus sur le `<h1>` de la nouvelle page (le changement d'onglet garde le focus sur l'onglet) ; à réaliser dans la story 2.1.
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-3-coquille-de-l-application-et-fondations-visuelles.md`
   summary: Tester le branchement réel de `createQueryClient()` et du `<Toaster />` dans `main.tsx` (par exemple via un composant `AppProviders` exporté, partagé par `main.tsx` et un test).
   evidence: Aucun test n'importe `main.tsx` ; revenir à `new QueryClient()` ou retirer le `Toaster` ne casserait aucun test, et les Toasts « Annuler » et d'échec disparaîtraient en silence.

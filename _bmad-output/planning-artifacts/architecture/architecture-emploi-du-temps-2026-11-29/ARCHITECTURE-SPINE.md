@@ -4,11 +4,11 @@ type: architecture-spine
 purpose: build-substrate
 altitude: feature
 paradigm: 'hexagonal (ports et adaptateurs), cœur de domaine pur'
-scope: 'V1 complète de l''application emploi du temps : FR-1 à FR-27 et NFR du PRD'
+scope: 'V1 complète de l''application emploi du temps : FR-1 à FR-28 et NFR du PRD'
 status: final
 created: '2026-11-29'
-updated: '2026-11-29'
-binds: [FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-10, FR-11, FR-12, FR-13, FR-14, FR-15, FR-16, FR-17, FR-18, FR-19, FR-20, FR-21, FR-22, FR-23, FR-24, FR-25, FR-26, FR-27]
+updated: '2026-12-01'
+binds: [FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-10, FR-11, FR-12, FR-13, FR-14, FR-15, FR-16, FR-17, FR-18, FR-19, FR-20, FR-21, FR-22, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28]
 sources:
   - _bmad-output/planning-artifacts/prds/prd-emploi-du-temps-2026-11-29/prd.md
   - _bmad-output/planning-artifacts/prds/prd-emploi-du-temps-2026-11-29/addendum.md
@@ -103,7 +103,7 @@ flowchart LR
     - **Action manuelle validée :** une modification, un remplacement ou une restauration passe par un cas d'usage qui vérifie, écrit, et **verrouille** la ligne. Le déverrouillage est aussi une action manuelle.
     - **Suppression d'une entité référencée** (groupe, salle, séance disparue) : son cas d'usage supprime explicitement les affectations concernées dans la même transaction. Il n'y a pas de cascade silencieuse.
   - **Absence :** une absence saisie après la génération ne désaffecte jamais. Le vérificateur signale la violation C-2, et la SPA propose les remplaçants (FR-19).
-  - **Une génération à la fois :** le serveur tourne avec **un seul worker uvicorn**. Un index unique partiel sur `generation_run` (statuts `en_attente` et `en_cours`) garantit une seule génération à la fois pour toute l'installation. Pendant une génération, toute écriture sur ce mois est refusée (`GENERATION_EN_COURS`).
+  - **Une génération à la fois :** le serveur tourne avec **un seul worker uvicorn**. Un index unique partiel sur `generation_run(establishment_id)` (statuts `en_attente` et `en_cours`) garantit une seule génération à la fois par établissement. Les runs de tous les établissements passent par une file unique : un seul processus solveur tourne à la fois sur l'installation, les autres restent `en_attente` (la SPA affiche « En file d'attente »). Pendant une génération, toute écriture sur ce mois est refusée (`GENERATION_EN_COURS`).
 
 ### AD-7 — Le solveur tourne à part, sur une photographie figée [ADOPTED]
 
@@ -169,8 +169,8 @@ flowchart LR
   - **Sources :** il y a un port `HolidaySource` par source.
     - **France :** `calendrier.api.gouv.fr/jours-feries/<zone>`. La zone (`metropole`, `alsace-moselle`…) est un réglage de l'établissement.
     - **Autres pays :** Nager.Date v4, `https://nagerholidays.com/api/v4/Holidays/<pays>/<année>`, URL vérifiée le 29/11/2026. L'adaptateur fait la correspondance des champs v4 et ne retient que les jours fériés nationaux, ou ceux qui ont la subdivision réglée.
-  - **Chargement :** il se fait sur demande, une fois par `(pays, année)`, dans une table `holiday_load` qui garde la source et la date de consultation.
-  - **Corrections :** elles sont stockées à part, indexées par date seule, et elles gagnent toujours. La liste effective est calculée par une seule fonction, `effective(année)`.
+  - **Chargement :** il se fait sur demande, une fois par `(établissement, pays, année)`, dans une table `holiday_load` qui garde la source et la date de consultation.
+  - **Corrections :** propres à chaque établissement, elles sont stockées à part, indexées par date seule, et elles gagnent toujours. La liste effective est calculée par une seule fonction, `effective(année)`.
   - **Création d'un mois :** si l'année n'a jamais été chargée, la création est refusée (`JOURS_FERIES_NON_CHARGES`), sauf confirmation explicite d'une saisie manuelle.
   - **Pas de réseau :** la génération et le calcul des séances ne font jamais d'appel réseau.
 
@@ -193,6 +193,7 @@ flowchart LR
   - **Logo :** PNG ou SVG d'1 Mo au plus. Un SVG est converti en PNG à l'envoi, et seul le PNG est conservé.
   - **Schéma :** il ne change que par une migration Alembic commitée, qui avance toujours, sans retour en arrière. Une sauvegarde est faite automatiquement avant chaque migration au démarrage.
   - **Sauvegarde quotidienne :** une copie cohérente (API `backup` de SQLite), **chiffrée**, est envoyée vers un stockage objet compatible S3 **situé dans l'UE**, avec une rétention de 30 jours. Le script `deploy/restore` est le seul moyen de restaurer, et il est testé en CI.
+  - **Périmètre :** la sauvegarde et la restauration portent sur toute l'installation. L'export et l'effacement des données d'un seul établissement sont prévus dans l'epic Commercialiser (epic 8).
   - **Professeurs :** un professeur est **archivé**, jamais supprimé (FR-5). Un cas d'usage d'anonymisation remplace son nom tout en gardant l'historique (RGPD).
 
 ### AD-15 — Déploiement portable, livraison par image [ADOPTED]
@@ -210,12 +211,12 @@ flowchart LR
   - **Dev local :** le serveur de Vite redirige `/api` vers uvicorn en local. Il n'y a jamais de middleware CORS.
   - **Hébergement :** la cible est Oracle Cloud Always Free, région UE (ARM, 2 OCPU, 12 Go). Le plan B est n'importe quel VPS Linux de l'UE.
 
-### AD-16 — Accès : un compte, session en base [ADOPTED]
+### AD-16 — Accès : comptes, session en base [ADOPTED]
 
-- **Binds:** FR-27, NFR sécurité, UX session expirée
+- **Binds:** FR-27, FR-28, NFR sécurité, UX session expirée
 - **Prevents:** plusieurs mécanismes d'authentification, une route oubliée sans protection, ou une redirection ouverte.
 - **Rule :**
-  - **Compte :** un seul compte, créé par la commande CLI `edt create-account`. Le mot de passe est haché avec Argon2id.
+  - **Comptes :** plusieurs comptes, créés par l'exploitant avec la CLI : `edt create-account` (mot de passe haché avec Argon2id, `--reset` pour le réinitialiser), `edt create-establishment <nom>`, `edt grant <compte> <établissement>` et `edt revoke <compte> <établissement>`. Pas de rôles en V1 (AD-19 pour l'appartenance).
   - **Session :** un identifiant aléatoire dans un cookie `HttpOnly; Secure; SameSite=Strict`, qui renvoie à la table `auth_session`. L'expiration est glissante, et chaque réponse authentifiée donne l'échéance à la SPA.
   - **Connexion :** les tentatives sont limitées.
   - **Protection :** toutes les routes `/api/*` exigent la session, sauf `/api/auth/login`. Cette protection est une dépendance FastAPI posée au routeur racine.
@@ -245,6 +246,18 @@ flowchart LR
   - **Professeurs archivés :** ils ne sont pas copiés dans les nouveaux mois. Archiver un professeur ne modifie aucun mois existant.
   - **Bornes :** une session et ses rattrapages restent dans le mois (`SESSION_HORS_MOIS`).
   - **Reprise du mois précédent :** elle copie les groupes (nom, niveau, type de cours), jamais leurs affectations.
+
+### AD-19 — Isolation des établissements dans une base partagée [ADOPTED]
+
+- **Binds:** FR-27, FR-28, all (données métier), RGPD
+- **Prevents:** une Alliance qui lit ou modifie les données d'une autre, ou deux onglets qui écrivent dans le mauvais établissement.
+- **Rule :**
+  - **Colonne :** toute table métier porte `establishment_id` (non nul, clé étrangère vers `establishment`), sans exception — y compris `holiday_load` et `holiday_override`. Seules `account`, `auth_session`, `establishment` et `account_establishment` en sont dispensées. Un test parcourt les métadonnées SQLAlchemy et échoue si une table l'oublie.
+  - **Appartenance :** `account_establishment(account_id, establishment_id)` dit qui accède à quoi.
+  - **Routes :** les ressources métier vivent sous `/api/establishments/{establishment_id}/…`. Une dépendance FastAPI vérifie l'appartenance du compte ; sinon `404 ETABLISSEMENT_INTROUVABLE` (jamais 403, pour ne pas révéler qu'il existe). `GET /api/establishments` liste ceux du compte.
+  - **Dépôts :** chaque méthode de dépôt reçoit `establishment_id` et filtre dessus ; une lecture par identifiant d'une ligne d'un autre établissement rend « introuvable ». Une référence entre lignes (salle d'un groupe, professeur d'une séance…) ne peut donc viser qu'une ligne du même établissement. Un test d'API par ressource vérifie qu'un compte A ne lit ni n'écrit chez B.
+  - **SPA :** l'établissement actif est dans l'URL (`/e/{id}/mois`, `/e/{id}/etablissement`…), jamais dans un état global ni dans la session serveur. Le dernier choisi est mémorisé dans le navigateur pour la redirection de `/`.
+  - **Journaux :** chaque ligne d'une requête métier porte `establishment_id`.
 
 ## Consistency Conventions
 
@@ -325,6 +338,9 @@ flowchart LR
 
 ```mermaid
 erDiagram
+  ACCOUNT ||--o{ ACCOUNT_ESTABLISHMENT : "a accès"
+  ESTABLISHMENT ||--o{ ACCOUNT_ESTABLISHMENT : ouvre
+  ESTABLISHMENT ||--o{ PLANNING_MONTH : a
   ESTABLISHMENT ||--o{ ROOM : a
   ESTABLISHMENT ||--o{ COURSE_TYPE : a
   ESTABLISHMENT ||--o{ TEACHER : a
@@ -362,7 +378,7 @@ erDiagram
 | FR-19, FR-20, FR-21 (remplacement, ajustement) | `application` + `domain/verifier` | AD-4, AD-6, AD-17 |
 | FR-23 (charge) | `domain/workload` | AD-4 |
 | FR-24, FR-25, FR-26 (exports) | `domain/views` + `adapters/exports` | AD-5, AD-13 |
-| FR-27 (accès) | `web/auth` | AD-16 |
+| FR-27, FR-28 (accès, choix de l'établissement) | `web/auth` + dépendance d'établissement | AD-16, AD-19 |
 | NFR sécurité, données UE, durabilité, coût, exploitation | `deploy/`, `.github/` | AD-14, AD-15, AD-16 |
 
 ## Deferred
@@ -378,7 +394,9 @@ erDiagram
 | Nom de domaine | Exigé par Let's Encrypt (`EDT_DOMAIN`) ; un sous-domaine de l'Alliance ou un sous-domaine gratuit | Mise en production |
 | Conditions d'utilisation de Nager.Date v4 | À lire avant la production ; le repli est la saisie manuelle | Mise en production |
 | Garantie contre la récupération Oracle | Rien d'officiel ne promet que le paiement à l'usage l'évite ; la sauvegarde et le plan B en limitent l'impact | Si une instance est récupérée |
-| Récupération du mot de passe oublié | Compte unique : réinitialisation par la CLI `edt create-account --reset` | V2, plusieurs comptes |
+| Récupération du mot de passe oublié | Réinitialisation par la CLI `edt create-account --reset` | Epic 8 (courriel) |
 | Supervision et alertes | Pas d'astreinte (NFR disponibilité) ; journaux stdout | Diffusion à d'autres Alliances |
-| Plusieurs établissements ou comptes, saisie des disponibilités par les professeurs, PostgreSQL | Hors MVP (PRD §8.2) | V2 |
+| Rôles, double authentification, courriel, audit, export et effacement par établissement | Hors MVP (PRD §8.2) | Epic 8 |
+| Saisie des disponibilités par les professeurs | Hors MVP (PRD §8.2) | V2 |
+| PostgreSQL | SQLite suffit pour quelques établissements et un seul worker (AD-6, AD-19) | Au-delà d'une vingtaine d'établissements, ou s'il faut plusieurs workers |
 | Création du dépôt Git dédié et de la CI GitHub Actions | **Préalable** : le dépôt actuel a pour racine `C:\Users\User` | Avant la première story |

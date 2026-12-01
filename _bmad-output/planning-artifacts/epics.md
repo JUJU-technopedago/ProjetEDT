@@ -45,7 +45,8 @@ FR23 : Pour chaque professeur, le système affiche les heures affectées, le vol
 FR24 : Le Responsable planning exporte un planning valide en Excel (.xlsx), en vue générale, par professeur et par salle.
 FR25 : Le Responsable planning exporte un planning valide en PDF (A4 paysage), selon les mêmes trois vues.
 FR26 : L'export est impossible tant que la vérification signale une violation.
-FR27 : Le Responsable planning se connecte avec un compte unique (identifiant et mot de passe), sans gestion d'utilisateurs ni rôles en V1.
+FR27 : Le Responsable planning se connecte avec son compte (identifiant et mot de passe) ; comptes et établissements sont créés par l'exploitant ; pas de rôles en V1.
+FR28 : Un compte est rattaché à un ou plusieurs établissements ; le Responsable planning choisit celui dans lequel il travaille et ne voit jamais les données d'un autre.
 
 ### NonFunctional Requirements
 
@@ -60,7 +61,7 @@ NFR8 (Sécurité transport) : tous les échanges en HTTPS, certificat gratuit re
 NFR9 (Sécurité mots de passe) : jamais stockés en clair, hachage par un algorithme reconnu.
 NFR10 (RGPD, minimisation) : seulement les noms des professeurs et leurs absences datées ; ni motif d'absence ni coordonnées.
 NFR11 (RGPD, hébergement) : données hébergées dans l'Union européenne, quel que soit le pays de l'Alliance.
-NFR12 (Coût) : budget d'hébergement modeste, adapté à un seul utilisateur.
+NFR12 (Coût) : budget d'hébergement modeste, adapté à quelques établissements sur une même installation.
 
 ### Additional Requirements
 
@@ -75,18 +76,19 @@ NFR12 (Coût) : budget d'hébergement modeste, adapté à un seul utilisateur.
 - AD-3 : types de la SPA générés depuis l'OpenAPI (`app/src/api/schema.d.ts`, openapi-typescript 7 avec TypeScript 5 isolé) ; appels via openapi-fetch ; la CI échoue si le fichier généré diffère.
 - AD-4 : `domain/verifier` est la seule implémentation de C-1..C-8 (tests unitaires par contrainte) ; refus de modification, candidats au remplacement et raisons « grisées » calculés par le serveur ; `domain/workload.assigned_minutes` seule fonction de charge, C-6 en entiers (`assigned × 100 ≤ planned × (100 + pct)`) ; `domain/diagnosis` seul générateur de pistes.
 - AD-5 : le statut de conformité n'est jamais stocké : chaque lecture du statut et chaque export relancent le vérificateur ; empreinte unique `domain/fingerprint` (JSON canonique `v1:` + SHA-256) ; chaque run stocke empreinte et `ProblemSnapshot` ; `export_record` pour « Exporté le … · modifié depuis » ; statut du mois calculé par le serveur seul.
-- AD-6 : deux tables d'affectation (`lesson_assignment` pour le professeur par séance, `group_room_assignment` pour la salle du groupe), drapeau `locked` ; chemins d'écriture fermés (fin de génération réussie, action manuelle validée qui verrouille, suppression explicite d'entité référencée) ; une absence ne désaffecte jamais ; un seul worker uvicorn et une seule génération à la fois (index unique partiel, `GENERATION_EN_COURS`).
+- AD-6 : deux tables d'affectation (`lesson_assignment` pour le professeur par séance, `group_room_assignment` pour la salle du groupe), drapeau `locked` ; chemins d'écriture fermés (fin de génération réussie, action manuelle validée qui verrouille, suppression explicite d'entité référencée) ; une absence ne désaffecte jamais ; un seul worker uvicorn ; une seule génération à la fois par établissement (index unique partiel, `GENERATION_EN_COURS`) et une file unique : un seul solveur à la fois sur l'installation, les autres runs `en_attente`.
 - AD-7 : solveur dans un processus séparé, sur un `ProblemSnapshot` figé ; cible < 2 min, limite dure 5 min ; états `en_attente`, `en_cours`, `réussie`, `infaisable`, `annulée`, `échouée` ; revérification avant écriture (`SOLVEUR_INCOHERENT`) ; suivi par la SPA toutes les 2 s ; `OPTIMISATION_NON_TERMINEE`, `DELAI_DEPASSE` ; annulation sans effet ; runs `en_cours` passés à `échouée` au redémarrage.
 - AD-8 : CP-SAT, C-1..C-8 dures conditionnées par des littéraux d'hypothèse `(code_contrainte, entité)` ; noyau réduit à un ensemble minimal ; scores P-1..P-4 définis une fois dans `domain/preferences` ; optimisation lexicographique P-4 > P-2 > P-3 > P-1 ; optimum prouvé en CI sur le jeu de référence ; verrous fixés avant résolution.
 - AD-9 : le serveur renvoie des `{code, params}` ; registre `domain/codes.py` ; catalogue unique `i18n/fr.json` partagé SPA/exports ; suffixes de paramètres `_date`, `_minute`, `_minutes`, `_pct` ; test CI de couverture du catalogue.
 - AD-10 : heure locale de l'établissement sans fuseau ; dates ISO ; heures et durées en minutes entières ; jours ISO (1 = lundi).
 - AD-11 : séances calculées (fonction pure de `domain/lessons`), clé `(group_id, date, start_minute)` ; rattrapages déterminés avant résolution, l'allongement ne change que l'heure de fin ; modifier les horaires d'une session planifiée supprime ses affectations après confirmation ; avertissements non bloquants ; affectation orpheline = violation `SEANCE_INEXISTANTE`.
-- AD-12 : un adaptateur `HolidaySource` par source (calendrier.api.gouv.fr par zone pour la France, Nager.Date v4 ailleurs) ; chargement une fois par (pays, année) dans `holiday_load` ; corrections stockées à part et prioritaires (`effective(année)`) ; création de mois refusée si l'année n'est pas chargée (`JOURS_FERIES_NON_CHARGES`) sauf saisie manuelle confirmée ; aucun appel réseau pendant la génération.
+- AD-12 : un adaptateur `HolidaySource` par source (calendrier.api.gouv.fr par zone pour la France, Nager.Date v4 ailleurs) ; chargement une fois par (établissement, pays, année) dans `holiday_load` ; corrections propres à l'établissement, stockées à part et prioritaires (`effective(année)`) ; création de mois refusée si l'année n'est pas chargée (`JOURS_FERIES_NON_CHARGES`) sauf saisie manuelle confirmée ; aucun appel réseau pendant la génération.
 - AD-13 : projection unique `PlanningView` pour le tableau et `ExportView` ; rendu XlsxWriter et WeasyPrint (A4 paysage) ; nom et logo de l'établissement et mention de vérification sur chaque export ; police Inter intégrée aux PDF (Aptos jamais servie).
 - AD-14 : SQLite unique (WAL, clés étrangères), logo inclus (PNG/SVG ≤ 1 Mo, SVG converti en PNG) ; migrations Alembic seules, sauvegarde avant migration ; sauvegarde quotidienne chiffrée vers un S3 en UE, rétention 30 jours, script `deploy/restore` testé en CI ; professeurs archivés et anonymisables (RGPD).
 - AD-15 : `deploy/compose.yaml` avec `caddy` (HTTPS Let's Encrypt, `EDT_DOMAIN`), `server` (FastAPI 1 worker, SPA sur `/`, API sur `/api`), `backup` ; volume nommé pour SQLite ; configuration par variables `EDT_*` ; image `python:3.14-slim` multi-arch (arm64, amd64) publiée sur GHCR ; mise à jour par `docker compose pull && up -d` ; proxy Vite en dev, jamais de CORS ; cible Oracle Cloud Always Free UE.
-- AD-16 : compte unique créé par `edt create-account` (Argon2id) ; session en base (cookie `HttpOnly; Secure; SameSite=Strict`, expiration glissante) ; tentatives de connexion limitées ; toutes les routes `/api/*` protégées sauf `/api/auth/login` ; `401 SESSION_EXPIREE` ; retour après connexion limité aux chemins internes ; réinitialisation par `edt create-account --reset`.
+- AD-16 : comptes créés par l'exploitant avec la CLI (`edt create-account` en Argon2id, `edt create-establishment`, `edt grant`, `edt revoke`), sans rôles en V1 ; session en base (cookie `HttpOnly; Secure; SameSite=Strict`, expiration glissante) ; tentatives de connexion limitées ; toutes les routes `/api/*` protégées sauf `/api/auth/login` ; `401 SESSION_EXPIREE` ; retour après connexion limité aux chemins internes ; réinitialisation par `edt create-account --reset`.
 - AD-17 : données serveur via TanStack Query uniquement ; filtres, tri et onglet ouvert dans l'URL ; « Annuler » d'un Toast = restauration serveur de l'état précédent exact, verrou compris.
+- AD-19 : isolation des établissements dans une base partagée : `establishment_id` non nul sur toute table métier (test sur les métadonnées), appartenance `account_establishment`, routes métier sous `/api/establishments/{id}/…` avec `404 ETABLISSEMENT_INTROUVABLE` hors appartenance, dépôts toujours filtrés, test d'isolation par ressource, établissement actif dans l'URL de la SPA (`/e/{id}/…`), `establishment_id` dans les journaux.
 - AD-18 : chaque mois est autonome : à la création, copie des professeurs du mois (présence, niveaux, volume, disponibilités), du seuil, des jours fériés effectifs et des horaires des types de cours de chaque session ; vérificateur, solveur, charge et empreinte ne lisent que ces tables ; l'établissement ne touche jamais un mois existant ; archivés non copiés ; sessions et rattrapages bornés au mois (`SESSION_HORS_MOIS`) ; reprise du mois précédent = groupes seulement.
 
 **Conventions transverses**
@@ -178,12 +180,13 @@ FR24 : Epic 5 - Export Excel
 FR25 : Epic 5 - Export PDF
 FR26 : Epic 5 - Blocage de l'export non conforme
 FR27 : Epic 1 - Connexion
+FR28 : Epic 1 - Choix de l'établissement et isolation
 
 ## Epic List
 
 ### Epic 1 : Accéder à l'application en ligne
-Le Responsable planning se connecte à son compte unique sur une adresse HTTPS et retrouve la coquille de l'application (barre latérale, deux entrées) ; ses données sont sauvegardées chaque jour dans l'UE. Le socle technique (dépôt Git dédié, CI, structure hexagonale, contrat d'API généré, catalogue de textes, jetons visuels) est posé au fil des stories qui livrent cet accès.
-**FRs covered:** FR27 · NFR4 à NFR9, NFR11, NFR12 · AD-1 à AD-3, AD-9, AD-10, AD-14 à AD-17 · UX-DR1 à UX-DR5, UX-DR10, UX-DR33 à UX-DR37 (fondations)
+Le Responsable planning se connecte à son compte sur une adresse HTTPS, choisit l'établissement dans lequel il travaille et retrouve la coquille de l'application (barre latérale, deux entrées) ; ses données sont sauvegardées chaque jour dans l'UE. Le socle technique (dépôt Git dédié, CI, structure hexagonale, contrat d'API généré, catalogue de textes, jetons visuels) est posé au fil des stories qui livrent cet accès.
+**FRs covered:** FR27, FR28 · NFR4 à NFR9, NFR11, NFR12 · AD-1 à AD-3, AD-9, AD-10, AD-14 à AD-17, AD-19 · UX-DR1 à UX-DR5, UX-DR10, UX-DR33 à UX-DR37 (fondations)
 
 ### Epic 2 : Décrire l'établissement
 Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de la page Établissement, les réglages, les types de cours et leurs horaires, les salles, les professeurs (niveaux, volume et disponibilités habituels) et les jours fériés chargés depuis la source officielle.
@@ -209,9 +212,13 @@ Quand aucun planning n'est possible, le Responsable planning lit un diagnostic m
 Le Responsable planning modifie un professeur ou une salle avec refus expliqué, verrouille et déverrouille, relance autour des verrous, et remplace un professeur absent en validant le remplaçant (UJ-3).
 **FRs covered:** FR7 (remplacement déclenché), FR19, FR20, FR21, FR22 · AD-6, AD-17 · UX-DR24, UX-DR25, UX-DR30
 
+
+### Epic 8 : Commercialiser
+L'exploitant ouvre le produit à d'autres Alliances en toute sécurité : rôles et gestion des membres, double authentification, mot de passe oublié par courriel, journal d'audit des connexions, export et effacement des données d'un établissement. Après la V1.
+**FRs covered:** PRD §8.2 (fonctions de commercialisation) · AD-14, AD-16, AD-19
 ## Epic 1 : Accéder à l'application en ligne
 
-Le Responsable planning se connecte à son compte unique sur une adresse HTTPS et retrouve la coquille de l'application ; ses données sont sauvegardées chaque jour dans l'UE. Le socle technique est posé par les stories qui livrent cet accès.
+Le Responsable planning se connecte à son compte sur une adresse HTTPS, choisit l'établissement dans lequel il travaille et retrouve la coquille de l'application ; ses données sont sauvegardées chaque jour dans l'UE. Le socle technique est posé par les stories qui livrent cet accès.
 
 ### Story 1.1 : Initialiser le dépôt, le squelette et la CI
 
@@ -347,6 +354,36 @@ afin de ne jamais perdre la configuration de mon établissement (NFR7).
 **Quand** il survient
 **Alors** il est journalisé en JSON sur stdout, avec un code explicite
 
+### Story 1.6 : Accéder à un ou plusieurs établissements
+
+En tant que Responsable planning,
+je veux travailler dans l'établissement (ou les établissements) auquel mon compte est rattaché,
+afin que chaque Alliance ne voie que ses propres données (FR28, AD-19).
+
+**Acceptance Criteria:**
+
+**Étant donné** l'exploitant
+**Quand** il lance `edt create-establishment "Alliance de Lyon"` puis `edt grant <compte> <établissement>`
+**Alors** l'établissement existe (nom seul, tables `establishment` et `account_establishment`) et le compte y a accès ; `edt revoke` retire l'accès
+
+**Étant donné** un compte rattaché à un seul établissement
+**Quand** il se connecte
+**Alors** il arrive dans cet établissement (`/e/{id}/mois`) sans rien choisir, et la marque de la barre latérale affiche son nom
+
+**Étant donné** un compte rattaché à plusieurs établissements
+**Quand** il se connecte
+**Alors** il arrive dans le dernier utilisé (mémorisé dans le navigateur), ou choisit dans une liste la première fois
+**Et** la marque de la barre latérale ouvre un menu pour changer d'établissement
+
+**Étant donné** un compte rattaché à aucun établissement
+**Quand** il se connecte
+**Alors** une page lui indique qu'aucun établissement ne lui est encore ouvert, avec « Se déconnecter »
+
+**Étant donné** un compte A et un établissement B auquel il n'est pas rattaché
+**Quand** A appelle une route `/api/establishments/{B}/…`
+**Alors** le serveur répond `404 ETABLISSEMENT_INTROUVABLE`
+**Et** un test échoue si une table métier n'a pas de colonne `establishment_id` (AD-19)
+
 ## Epic 2 : Décrire l'établissement
 
 Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de la page Établissement, le cadre stable de son établissement. Ces valeurs sont les valeurs habituelles que chaque mois recopiera (AD-18).
@@ -366,7 +403,8 @@ afin que l'application, les jours fériés et les exports correspondent à mon A
 
 **Étant donné** l'onglet Réglages
 **Quand** je saisis le nom, le pays, la zone (pour la France), le seuil de dépassement et j'enregistre avec le bouton « Enregistrer » (UX-DR16)
-**Alors** les valeurs sont stockées dans la table `establishment`, et le nom apparaît dans la marque de la barre latérale
+**Alors** les valeurs sont enregistrées sur l'établissement actif (créé en 1.6, avec son nom), et le nom modifié apparaît dans la marque de la barre latérale
+**Et** un autre établissement n'est jamais touché (AD-19)
 **Et** le seuil est un pourcentage entier entre 0 et 100, à 0 par défaut ; une valeur hors bornes est refusée avec un code (FR4, AD-4)
 
 **Étant donné** un logo PNG ou SVG de 1 Mo au plus
@@ -374,8 +412,8 @@ afin que l'application, les jours fériés et les exports correspondent à mon A
 **Alors** il est stocké dans la base (un SVG est converti en PNG) et s'affiche dans la barre latérale à 32 px de haut au plus (AD-14)
 **Et** un fichier trop lourd ou d'un autre format est refusé avec un message clair
 
-**Étant donné** le premier lancement (UX-DR33)
-**Quand** je me connecte pour la première fois
+**Étant donné** un établissement dont le pays n'est pas encore réglé (UX-DR33)
+**Quand** j'y entre
 **Alors** la page Établissement s'ouvre d'elle-même sur l'onglet Réglages
 
 ### Story 2.2 : Gérer les salles
@@ -1157,3 +1195,27 @@ afin d'absorber l'imprévu sans refaire tout le planning.
 **Étant donné** un mois déjà exporté
 **Quand** le remplacement est validé
 **Alors** la mention devient « Exporté le … · modifié depuis » (story 5.3), et je peux réexporter les PDF des professeurs concernés
+
+## Epic 8 : Commercialiser
+
+L'exploitant peut ouvrir le produit à d'autres Alliances en toute sécurité. Critères d'acceptation à détailler quand l'epic approchera. Hors de l'epic : inscription en libre-service et facturation, à décider plus tard.
+
+### Story 8.1 : Rôles et gestion des membres
+
+En tant qu'administrateur d'un établissement, je veux inviter, retirer et attribuer un rôle (administrateur, Responsable planning) aux comptes de mon établissement depuis l'application, afin de ne plus dépendre de la CLI de l'exploitant.
+
+### Story 8.2 : Double authentification
+
+En tant qu'utilisateur, je veux protéger mon compte par un second facteur (TOTP), afin qu'un mot de passe volé ne suffise pas.
+
+### Story 8.3 : Mot de passe oublié par courriel
+
+En tant qu'utilisateur, je veux réinitialiser mon mot de passe par un lien envoyé par courriel, afin de ne pas dépendre de l'exploitant.
+
+### Story 8.4 : Journal d'audit des connexions
+
+En tant qu'exploitant ou administrateur, je veux consulter les connexions réussies et échouées d'un établissement, afin de détecter un accès suspect.
+
+### Story 8.5 : Exporter et effacer les données d'un établissement
+
+En tant qu'exploitant, je veux exporter puis effacer toutes les données d'un seul établissement, afin de répondre à une demande RGPD ou à la fin d'un contrat sans toucher aux autres.

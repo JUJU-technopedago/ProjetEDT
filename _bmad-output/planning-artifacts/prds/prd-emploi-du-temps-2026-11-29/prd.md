@@ -2,7 +2,7 @@
 title: "PRD — emploi du temps"
 status: final
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-01
 ---
 
 # PRD : emploi du temps
@@ -31,7 +31,6 @@ Aujourd'hui, l'emploi du temps de l'Alliance se construit à la main sur Excel. 
 ### 2.2 Non-utilisateurs (V1)
 - Les professeurs : ils reçoivent les exports et ne se connectent pas.
 - Les étudiants, l'accueil et la direction : ils reçoivent seulement les exports.
-- Les autres Alliances françaises.
 
 ### 2.3 Parcours utilisateurs clés
 
@@ -56,8 +55,8 @@ Aujourd'hui, l'emploi du temps de l'Alliance se construit à la main sur Excel. 
 
 ## 3. Glossaire
 
-- **Établissement** : l'Alliance française configurée, avec son **pays**. Il y en a un seul en V1.
-- **Responsable planning** : l'unique utilisateur de l'application (dans les parcours ci-dessous : Nadia, personnage fictif).
+- **Établissement** : une Alliance française cliente, avec son **pays**. Une installation en accueille plusieurs ; leurs données sont strictement isolées les unes des autres.
+- **Responsable planning** : utilisateur de l'application, qui a accès à un ou plusieurs établissements (dans les parcours ci-dessous : Nadia, personnage fictif). Il travaille toujours dans un seul établissement à la fois.
 - **Salle** : lieu d'enseignement, défini par son nom. Le produit ne gère ni capacité ni équipement.
 - **Niveau** : niveau du CECRL (A1, A2, B1, B2, C1, C2) [HYPOTHÈSE : les sous-niveaux comme A1.1 ne sont pas gérés en V1].
 - **Type de cours** : modèle créé par le Responsable planning, par exemple « Intensif matin ». Il fixe la **durée de session**, le **volume horaire** par groupe et les **horaires fixes** (jours de la semaine, heure de début et heure de fin).
@@ -245,8 +244,12 @@ L'export est impossible tant que la vérification (FR-14) signale une violation.
 
 ### 4.10 Accès
 #### FR-27 : Se connecter
-Le Responsable planning accède à l'application avec un compte unique, protégé par un identifiant et un mot de passe.
-- [HYPOTHÈSE] Il n'y a ni gestion d'utilisateurs, ni rôles en V1.
+Le Responsable planning accède à l'application avec son compte, protégé par un identifiant et un mot de passe.
+- Les comptes et les établissements sont créés par l'exploitant de l'installation (pas d'inscription en libre-service en V1). Il n'y a pas de rôles en V1 : tout compte rattaché à un établissement peut tout y faire.
+
+#### FR-28 : Choisir l'établissement
+Un compte est rattaché à un ou plusieurs établissements. Le Responsable planning choisit celui dans lequel il travaille ; il ne voit et ne modifie jamais les données d'un établissement auquel il n'est pas rattaché.
+- Avec un seul établissement, aucun choix n'est demandé.
 
 ## 5. Exigences non fonctionnelles transverses
 
@@ -261,7 +264,7 @@ Le Responsable planning accède à l'application avec un compte unique, protég�
 ## 6. Contraintes et garde-fous
 
 - **Données personnelles (RGPD)** : l'application stocke des noms de professeurs et leurs absences. Ces données doivent rester **minimales** : pas de motif d'absence, pas de coordonnées. Elles sont **hébergées dans l'Union européenne**, de façon conforme au RGPD, quel que soit le pays de l'Alliance.
-- **Coût** : budget d'hébergement modeste, adapté à un seul utilisateur [HYPOTHÈSE].
+- **Coût** : budget d'hébergement modeste, adapté à quelques établissements sur une même installation [HYPOTHÈSE].
 
 ## 7. Non-objectifs
 
@@ -274,10 +277,10 @@ Le Responsable planning accède à l'application avec un compte unique, protég�
 ## 8. Périmètre du MVP
 
 ### 8.1 Inclus
-Toutes les fonctionnalités de FR-1 à FR-27.
+Toutes les fonctionnalités de FR-1 à FR-28.
 
 ### 8.2 Exclus du MVP
-- **Plusieurs établissements ou plusieurs comptes** : reporté à une éventuelle diffusion à d'autres Alliances.
+- **Fonctions de commercialisation** : rôles, double authentification, récupération du mot de passe par courriel, journal d'audit des connexions, export et effacement des données d'un seul établissement, inscription en libre-service, facturation. Prévues dans un epic dédié (epic 8), après la V1.
 - **Import depuis Excel** des professeurs et des groupes : avec 10 à 15 professeurs, la saisie à la main suffit [HYPOTHÈSE].
 - **Seuil de dépassement par professeur** et **ordre des préférences réglable**.
 - **Saisie des disponibilités par les professeurs eux-mêmes** : prévue en V2 (voir la vision du brief).
@@ -315,7 +318,7 @@ Toutes les fonctionnalités de FR-1 à FR-27.
 | FR-19 | Les remplaçants sont triés par niveau préféré, puis par charge |
 | FR-21 | On peut verrouiller une séance ou tout un groupe |
 | FR-24 / FR-25 | Structure des onglets Excel ; PDF au format A4 paysage |
-| FR-27 | Pas de rôles ni de gestion d'utilisateurs |
+| FR-27 | Pas de rôles ; comptes et établissements créés par l'exploitant |
 | §5 | Ordinateur seulement ; interface en français ; application en ligne ; exports en moins de 5 secondes |
 | §6 | Budget modeste |
 | §8.2 | Pas d'import depuis Excel |

@@ -30,11 +30,13 @@ L'application repose sur **deux pages de travail**, choix de Julien pour une erg
 
 Les onglets ont été préférés à une longue page en sections (choix de Julien) : un sujet par écran, et l'état de chaque onglet reste visible dans sa barre.
 
-La barre latérale est toujours visible et ne contient que deux entrées : **Mois de planification** et **Établissement**.
+La barre latérale est toujours visible et ne contient que deux entrées : **Mois de planification** et **Établissement**. Au-dessus, la **marque** indique l'établissement actif ; si le compte en a plusieurs, elle ouvre un menu pour changer d'établissement. Toutes les pages d'un établissement ont leur adresse sous `/e/{id}/…`, si bien que deux onglets du navigateur peuvent rester sur deux établissements différents.
 
 | Surface | Accès | Rôle | Exigences |
 |---|---|---|---|
 | Connexion | URL de l'application | Identifiant et mot de passe | FR-27 |
+| Choix de l'établissement | Après la connexion, si le compte en a plusieurs et n'en a jamais choisi ; menu de la marque | Liste des établissements du compte (nom et logo) ; un clic y entre | FR-28 |
+| Aucun établissement | Après la connexion, si le compte n'est rattaché à aucun | « Aucun établissement ne vous est encore ouvert. Contactez la personne qui gère l'application. » et « Se déconnecter » | FR-28 |
 | Mois de planification (liste) | Barre latérale › Mois de planification, page d'accueil | Liste des mois avec leur statut, et création d'un mois | FR-8, FR-11 |
 | Dialogue Créer un mois | Bouton « Créer un mois » de la liste | Choix du mois, puis des sessions | FR-8 |
 | Mois : onglets de configuration | Onglets « Groupes », « Professeurs du mois », « Fériés et rattrapages » d'un mois. « Groupes » s'ouvre par défaut tant que le mois n'est pas généré, « Planning » ensuite | Groupes : sessions et groupes · Professeurs du mois : disponibilités, volume, absences · Fériés et rattrapages : séances retirées et mode de rattrapage | FR-6 à FR-10, FR-17 |
@@ -131,7 +133,7 @@ Comportement seulement. L'aspect est décrit dans `DESIGN.md › Components`.
 | Sélecteur de niveaux | Tableau des professeurs (page Établissement), dans la cellule Niveaux | Six pastilles A1 à C2. Un clic fait passer une pastille par trois états : non autorisé, **autorisé**, **autorisé et préféré** (étoile), puis revient à non autorisé. Les préférés restent donc toujours des niveaux autorisés (FR-5). Au clavier : flèches pour changer de pastille, `Espace` pour changer d'état. |
 | Grille de disponibilités | `Sheet` ouvert depuis le tableau des professeurs (valeurs habituelles) ou le tableau Professeurs du mois (valeurs du mois) | Une grille de la semaine (lundi à samedi, pas de 30 minutes, de 7 h à 22 h). Faire glisser la souris coche ou décoche une plage, selon l'état de la première cellule. Un clic agit sur une seule cellule. Les horaires fixes des types de cours actifs s'affichent en arrière-plan, comme repères. Raccourcis : « Copier le lundi sur toute la semaine », « Tout effacer ». Ouverte depuis le mois, elle propose la case « Enregistrer aussi comme disponibilités habituelles » (décochée par défaut). Enregistrement explicite avec le bouton « Enregistrer », et avertissement si on ferme sans avoir enregistré. |
 | Liste des jours fériés | Établissement › Jours fériés ; rappel en lecture dans Mois › Fériés et rattrapages | Sélecteur d'année. Chaque date indique son origine : « Source officielle » ou « Ajouté à la main », ou une mention « Corrigé ». La source et la date de consultation s'affichent au-dessus de la liste. Le bouton « Recharger depuis la source » conserve les corrections manuelles (FR-3). |
-| Marque d'établissement | Barre latérale, exports | Logo facultatif (PNG ou SVG, 1 Mo au plus [ASSUMPTION]) et nom. Sans logo, seul le nom s'affiche. Les exports reprennent les deux. Le logo et le nom se règlent dans Établissement › Réglages. |
+| Marque d'établissement | Barre latérale, exports | Logo facultatif (PNG ou SVG, 1 Mo au plus [ASSUMPTION]) et nom. Sans logo, seul le nom s'affiche. Les exports reprennent les deux. Le logo et le nom se règlent dans Établissement › Réglages. Avec plusieurs établissements, la marque est un bouton (chevron) qui ouvre un `DropdownMenu` : liste des établissements, l'actif coché. Changer d'établissement ouvre sa page Mois de planification. |
 
 ### Transverses
 
@@ -149,7 +151,7 @@ Les exports (PDF A4 paysage, Excel) sont des surfaces à part entière, lues par
 | État | Surface | Traitement |
 |---|---|---|
 | Aucun mois | Mois de planification (liste), configuration terminée | « Aucun mois de planification. Créer un mois. » |
-| Premier lancement | Établissement | La page Établissement s'ouvre d'elle-même sur l'onglet Réglages. Les onglets Types de cours, Salles et Professeurs portent l'état « à faire ». « Créer un mois » reste désactivé tant qu'il n'existe pas au moins une salle, un type de cours et un professeur. |
+| Premier lancement | Établissement | À l'entrée dans un établissement dont le pays n'est pas encore réglé, la page Établissement s'ouvre d'elle-même sur l'onglet Réglages (le nom est déjà saisi par l'exploitant). Les onglets Types de cours, Salles et Professeurs portent l'état « à faire ». « Créer un mois » reste désactivé tant qu'il n'existe pas au moins une salle, un type de cours et un professeur. |
 | Onglet vide | Établissement (types de cours, salles, professeurs), Mois › Groupes | Une phrase dans le tableau, puis une action : « Aucune salle. Ajouter une salle. » |
 | Chargement | Toutes les surfaces | `Skeleton` shadcn qui reprend la forme attendue (lignes de tableau). |
 | Calcul en cours | Mois | Une carte remplace le planning, avec un indicateur indéterminé, le temps écoulé (« 0:42 »), le rappel « Jusqu'à 2 minutes » et le bouton « Annuler ». On peut quitter la page : le calcul continue, et le mois affiche le statut « Calcul en cours » dans la liste (validé par Julien ; faisabilité à confirmer en architecture). Un `Toast` annonce le résultat. |
@@ -259,8 +261,8 @@ Protagoniste : **Nadia**, Responsable planning (PRD UJ-1 à UJ-3, noms repris te
 
 *Ajout UX validé par Julien, absent du PRD.*
 
-1. Première connexion : la page Établissement s'ouvre sur l'onglet Réglages ; les autres onglets portent l'état « à faire ».
-2. **Onglet Réglages** : elle saisit le nom, choisit le pays (France), ajoute le logo et laisse le seuil de dépassement à 0 %.
+1. Première entrée dans l'établissement (créé par l'exploitant, avec son nom ; pays pas encore réglé) : la page Établissement s'ouvre sur l'onglet Réglages ; les autres onglets portent l'état « à faire ».
+2. **Onglet Réglages** : elle vérifie le nom, choisit le pays (France), ajoute le logo et laisse le seuil de dépassement à 0 %.
 3. **Onglet Jours fériés** : la liste de l'année se charge automatiquement, avec « Source : calendrier.api.gouv.fr, consulté le 29 novembre 2026 ». Elle ajoute la fermeture de l'Alliance entre Noël et le jour de l'an.
 4. **Onglet Types de cours** : une ligne par type, avec ses horaires ; pour Intensif matin, la colonne de cohérence affiche « 60 h prévues, horaires : 57 h », et elle corrige la durée. **Onglet Salles** : elle tape « Salle 1 », `Entrée`, « Salle 2 », `Entrée`…
 5. **Onglet Professeurs** : une ligne par professeur, avec le nom, les niveaux (un clic pour autoriser, un second pour préférer), le volume habituel, puis les disponibilités habituelles sur la grille.
