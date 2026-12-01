@@ -67,3 +67,14 @@ export function formatTime(minutes: number): string {
     ? t('app.format.time', { hour })
     : t('app.format.timeWithMinutes', { hour, minute: minuteFormat.format(minute) })
 }
+
+const regionNames = new Intl.DisplayNames([LOCALE], { type: 'region', fallback: 'code' })
+
+/** Code pays ISO 3166-1 alpha-2 → nom en français : `FR` → « France ». */
+export function formatCountry(code: string): string {
+  try {
+    return regionNames.of(code) ?? code
+  } catch {
+    return code
+  }
+}

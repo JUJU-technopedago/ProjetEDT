@@ -124,6 +124,26 @@ docker exec "$NAME" edt grant --username fumee --establishment 1 >/dev/null || f
 docker exec "$NAME" edt list-establishments | grep -q "fumee" || fail "edt list-establishments"
 ok "edt create-establishment, grant, list-establishments"
 
+# Logo SVG converti en PNG (resvg, Pillow : dépendances natives de l'image).
+status="$(curl -sS -o "$WORK/body" -D "$WORK/headers" -w '%{http_code}' \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"fumee","password":"cheval-agrafe-correct-batterie"}' \
+  "$BASE/api/auth/login")"
+[ "$status" = "204" ] || fail "connexion (logo) -> $status"
+session_cookie="$(header set-cookie | cut -d';' -f1)"
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1" fill="#0F766E"/></svg>' \
+  >"$WORK/logo.svg"
+status="$(curl -sS -o "$WORK/body" -w '%{http_code}' -X PUT -H "Cookie: $session_cookie" \
+  -H 'Content-Type: image/svg+xml' --data-binary "@$WORK/logo.svg" \
+  "$BASE/api/establishments/1/logo")"
+[ "$status" = "204" ] || fail "envoi du logo SVG -> $status : $(cat "$WORK/body")"
+status="$(curl -sS -o "$WORK/logo.png" -D "$WORK/headers" -w '%{http_code}' -H "Cookie: $session_cookie" \
+  "$BASE/api/establishments/1/logo")"
+[ "$status" = "200" ] || fail "lecture du logo -> $status"
+[ "$(header content-type)" = "image/png" ] || fail "logo : Content-Type $(header content-type)"
+head -c 8 "$WORK/logo.png" | od -An -tx1 | tr -d ' \n' | grep -q '^89504e470d0a1a0a$' || fail "logo : pas un PNG"
+ok "logo SVG converti en PNG"
+
 # Options proxy d'uvicorn (--proxy-headers --forwarded-allow-ips=*) : le blocage
 # porte sur l'adresse de X-Forwarded-For (posé par Caddy en production).
 login_from() {

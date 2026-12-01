@@ -4,7 +4,7 @@ import { PageTitle } from '@/features/shell/PageTitle'
 import { StandalonePage } from '@/features/shell/StandalonePage'
 import { t } from '@/i18n'
 import { EstablishmentsGate } from './EstablishmentsGate'
-import { establishmentPath, rememberEstablishment } from './establishments'
+import { entryPath, rememberEstablishment } from './establishments'
 
 /**
  * « Choix de l'établissement » (`/etablissements`) : un clic sur un nom y entre. Sans
@@ -23,7 +23,7 @@ export function ChooseEstablishmentPage() {
               {establishments.map((establishment) => (
                 <li key={establishment.id}>
                   <Link
-                    to={establishmentPath(establishment.id)}
+                    to={entryPath(establishment)}
                     onClick={() => rememberEstablishment(establishment.id)}
                     className="block rounded-md px-3 py-2 break-words outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-primary"
                   >

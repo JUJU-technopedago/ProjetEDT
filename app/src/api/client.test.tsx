@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { LYON, SESSION, apiError, json, mockApi, renderWithProviders } from '../test/http'
-import { api, setUnauthenticatedHandler } from './client'
+import { api, setEstablishmentNotFoundHandler, setUnauthenticatedHandler } from './client'
 
 describe('intercepteur 401', () => {
   const handler = vi.fn()
@@ -57,5 +57,31 @@ describe('intercepteur 401', () => {
     expect(screen.getByTestId('location').textContent).toBe(
       `/login?next=${encodeURIComponent('/e/1/etablissement?onglet=a')}`,
     )
+  })
+})
+
+describe('intercepteur 404 ETABLISSEMENT_INTROUVABLE', () => {
+  const handler = vi.fn()
+
+  afterEach(() => {
+    handler.mockReset()
+  })
+
+  it("accès retiré : le gestionnaire est appelé", async () => {
+    setEstablishmentNotFoundHandler(handler)
+    mockApi({ 'GET /api/establishments/2/settings': apiError(404, 'ETABLISSEMENT_INTROUVABLE') })
+
+    await api.GET('/api/establishments/{establishment_id}/settings', { params: { path: { establishment_id: 2 } } })
+
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('autre 404 : rien', async () => {
+    setEstablishmentNotFoundHandler(handler)
+    mockApi({ 'GET /api/establishments/2/logo': apiError(404, 'RESSOURCE_INTROUVABLE') })
+
+    await api.GET('/api/establishments/{establishment_id}/logo', { params: { path: { establishment_id: 2 } } })
+
+    expect(handler).not.toHaveBeenCalled()
   })
 })

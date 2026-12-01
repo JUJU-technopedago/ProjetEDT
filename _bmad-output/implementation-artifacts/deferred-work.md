@@ -39,4 +39,4 @@
   evidence: Sans ce gestionnaire, chaque arrêt attend ~10 s puis tue le démon (SIGKILL) ; aucun test ne le verrait.
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-6-acceder-a-un-ou-plusieurs-etablissements.md`
   summary: Gestion partagée de `404 ETABLISSEMENT_INTROUVABLE` dans la SPA (invalider la liste des établissements et revenir à `/`) dès les premières routes métier (story 2.1).
-  evidence: La liste est en cache 60 s (`staleTime`) ; un accès retiré pendant la session garde la coquille de l'établissement, et les futures routes `/api/establishments/{id}/…` répondront 404 sans traitement commun.
+  evidence: La liste est en cache 60 s (`staleTime`) ; un accès retiré pendant la session garde la coquille de l'établissement, et les futures routes `/api/establishments/{id}/…` répondront 404 sans traitement commun. **Traité en story 2.1** (gestionnaire commun dans `api/client.ts`).

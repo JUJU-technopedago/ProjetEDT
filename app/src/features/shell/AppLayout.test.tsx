@@ -42,7 +42,7 @@ describe('coquille', () => {
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Établissement' })
     expect(screen.getByTestId('location').textContent).toBe('/e/1/etablissement')
-    expect(screen.getByText("L'établissement n'est pas encore configuré.")).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /^Réglages/ }).getAttribute('aria-selected')).toBe('true')
     expect(navLink('Établissement').getAttribute('aria-current')).toBe('page')
     expect(navLink('Mois de planification').getAttribute('aria-current')).toBeNull()
     expect(document.title).toBe('Établissement · Emploi du temps')

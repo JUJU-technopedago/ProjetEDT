@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from edt.application.auth import SessionInfo
 from edt.application.establishments import EstablishmentNotFoundError, EstablishmentService
 from edt.domain.codes import Code
+from edt.domain.establishment import is_configured
 from edt.domain.ports import Establishment
 from edt.web.auth import current_session
 from edt.web.errors import ApiError, ErrorResponse
@@ -48,10 +49,19 @@ class EstablishmentResponse(BaseModel):
 
     id: int
     name: str
+    # Réglé quand son pays l'est (story 2.1) : sinon, l'entrée mène à l'onglet Réglages.
+    configured: bool
+    # ``None`` sans logo ; change à chaque envoi (``GET …/logo?v=…``).
+    logo_version: str | None
 
 
 def _response(establishment: Establishment) -> EstablishmentResponse:
-    return EstablishmentResponse(id=establishment.id, name=establishment.name)
+    return EstablishmentResponse(
+        id=establishment.id,
+        name=establishment.name,
+        configured=is_configured(EstablishmentService.settings_of(establishment)),
+        logo_version=establishment.logo_version,
+    )
 
 
 router = APIRouter(prefix="/establishments", tags=["establishments"])

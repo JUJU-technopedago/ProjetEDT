@@ -26,6 +26,25 @@ export function establishmentPath(id: number, section: Section = 'mois'): string
   return `/e/${id}/${section}`
 }
 
+/** Onglet Réglages de la page Établissement. */
+export function settingsPath(id: number): string {
+  return `${establishmentPath(id, 'etablissement')}?onglet=reglages`
+}
+
+/**
+ * Où l'on entre dans un établissement : ses mois de planification, ou l'onglet Réglages
+ * tant qu'il n'est pas réglé (pays non saisi, `configured` calculé par le serveur).
+ */
+export function entryPath(establishment: Establishment): string {
+  return establishment.configured ? establishmentPath(establishment.id) : settingsPath(establishment.id)
+}
+
+/** Logo (PNG) de l'établissement ; la version change à chaque envoi. `null` sans logo. */
+export function logoUrl(establishment: Establishment): string | null {
+  if (establishment.logo_version === null) return null
+  return `/api/establishments/${establishment.id}/logo?v=${encodeURIComponent(establishment.logo_version)}`
+}
+
 /** Identifiant d'URL (`:establishmentId`) s'il désigne un établissement de la liste. */
 export function findEstablishment(
   list: readonly Establishment[],

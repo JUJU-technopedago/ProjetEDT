@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatMonth, formatTime } from './format'
+import { formatCountry, formatDate, formatMonth, formatTime } from './format'
 
 describe('formatDate', () => {
   it('date ISO → jour de la semaine, jour, mois', () => {
@@ -42,5 +42,16 @@ describe('formatTime', () => {
 
   it.each([-1, 1441, 9.5, Number.NaN])('refuse %j', (value) => {
     expect(() => formatTime(value)).toThrow(RangeError)
+  })
+})
+
+describe('formatCountry', () => {
+  it('code ISO → nom du pays en français', () => {
+    expect(formatCountry('FR')).toBe('France')
+    expect(formatCountry('DE')).toBe('Allemagne')
+  })
+
+  it('code invalide : rendu tel quel', () => {
+    expect(formatCountry('?')).toBe('?')
   })
 })

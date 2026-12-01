@@ -34,6 +34,7 @@ from edt.adapters.db.repositories import (
     SqlSessionRepository,
 )
 from edt.adapters.db.snapshot import SqliteBackupDatabase
+from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.adapters.storage.s3 import S3BackupStorage
 from edt.application.auth import (
@@ -155,6 +156,7 @@ def _establishment_service() -> Iterator[EstablishmentService]:
             accounts=SqlAccountRepository(session_factory),
             establishments=SqlEstablishmentRepository(session_factory),
             clock=SystemClock(),
+            logos=LogoImageConverter(),
         )
     finally:
         engine.dispose()

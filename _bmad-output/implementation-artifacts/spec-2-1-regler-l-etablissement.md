@@ -2,7 +2,8 @@
 title: 'Story 2.1 : Régler l''établissement'
 type: 'feature'
 created: '2026-11-30'
-status: 'draft'
+status: 'done'
+baseline_commit: '94e91d39dfab83b318f05eb3c5a070fead848230'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -75,14 +76,14 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `server/pyproject.toml`, `uv.lock` -- dépendances et contrats.
-- [ ] `server/src/edt/domain/establishment.py`, `domain/codes.py`, `i18n/fr.json` -- règles, pays et zones, codes.
-- [ ] `server/src/edt/adapters/db/` (modèle, dépôt, migration `0003`), `adapters/images/` -- persistance et conversion.
-- [ ] `server/src/edt/application/establishments.py` -- réglages, logo, état des onglets ; `create` sur la règle du domaine.
-- [ ] `server/src/edt/web/` -- routes, liste enrichie ; `app/src/api/schema.d.ts` régénéré.
-- [ ] `app/src/features/establishment/` -- `EstablishmentPage` à onglets, `StatusTabs`, `SettingsForm`, `LogoField`, hooks.
-- [ ] `app/src/features/establishments/`, `features/shell/AppLayout.tsx`, `api/client.ts`, `App.tsx` -- entrée sur Réglages si non réglé, logo de la marque, 404 commun.
-- [ ] Tests -- serveur : une ligne de la matrice par test, isolation A/B par route ; SPA : entrée non réglée, enregistrement, erreur sous le champ, onglet dans l'URL, marque et logo, accès retiré.
+- [x] `server/pyproject.toml`, `uv.lock` -- dépendances et contrats.
+- [x] `server/src/edt/domain/establishment.py`, `domain/codes.py`, `i18n/fr.json` -- règles, pays et zones, codes.
+- [x] `server/src/edt/adapters/db/` (modèle, dépôt, migration `0003`), `adapters/images/` -- persistance et conversion.
+- [x] `server/src/edt/application/establishments.py` -- réglages, logo, état des onglets ; `create` sur la règle du domaine.
+- [x] `server/src/edt/web/` -- routes, liste enrichie ; `app/src/api/schema.d.ts` régénéré.
+- [x] `app/src/features/establishment/` -- `EstablishmentPage` à onglets, `StatusTabs`, `SettingsForm`, `LogoField`, hooks.
+- [x] `app/src/features/establishments/`, `features/shell/AppLayout.tsx`, `api/client.ts`, `App.tsx` -- entrée sur Réglages si non réglé, logo de la marque, 404 commun.
+- [x] Tests -- serveur : une ligne de la matrice par test, isolation A/B par route ; SPA : entrée non réglée, enregistrement, erreur sous le champ, onglet dans l'URL, marque et logo, accès retiré.
 
 **Acceptance Criteria:**
 - Given une base neuve, un établissement créé par la CLI et un compte rattaché, when `npm run dev` et connexion, then Réglages s'ouvre, l'enregistrement met à jour la marque et l'onglet, et un logo SVG s'affiche dans la barre latérale.
@@ -90,9 +91,43 @@ context:
 
 ## Implementation Notes
 
+- **Liste des pays :** nouvelle route `GET /api/countries` (pays pris en charge et zones françaises) : la SPA n'avait pas d'autre source.
+- **Logo absent :** `GET …/logo` → `404 RESSOURCE_INTROUVABLE` (code existant).
+- **Logo envoyé dès le choix du fichier** et retiré dès « Retirer », chacun avec son Toast ; « Enregistrer » ne porte que les autres réglages.
+- **Seuil non entier :** le champ accepte un nombre quelconque pour que le serveur réponde `SEUIL_HORS_BORNES` (type `number | null` dans `schema.d.ts`). « 1 Mo » = 1 048 576 octets.
+- **SVG :** référence externe, DTD, entités et `@import` refusés (resvg lirait un chemin absolu dans `<image href>`) ; rapport largeur/hauteur plafonné à 16.
+- **Onglets :** nom accessible « libellé, état, résumé » (`aria-label`). Codes de résumé `ONGLET_A_FAIRE`, `ONGLET_REGLAGES_FAIT`.
+- **Cache :** `Cache-Control: no-store` sur `/api` (middleware de sécurité) : la version `?v=` ne sert qu'à recharger le logo.
+- **Contrainte 0002 :** le nom de la contrainte de nom est doublé (`ck_establishment_ck_establishment_name_not_empty`) ; la reconstruction de table de 0003 le conserve.
+- **`deploy/smoke-test.sh` :** envoie un logo SVG et le relit en PNG (bibliothèques natives de l'image) ; exécuté en CI seulement.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+| # | Source | Constat | Verdict | Preuve | Route |
+|---|---|---|---|---|---|
+| 1 | blind, edge | `upload_logo` (`async def`) appelle `set_logo` (Pillow, resvg, SQLite) sur la boucle d'évènements | medium | `establishment_settings.py:140-146` ; un rendu lourd bloque toutes les requêtes | patch |
+| 2 | blind | Erreur resvg autre que `ValueError` (SVG très étroit, sans taille) → 500 | medium | `logo.py:71` n'attrape que `ValueError` ; sonde de 1 px de haut → largeur arrondie à 0 | patch |
+| 3 | edge | Image `data:` intégrée dans un SVG décodée par resvg sans contrôle (bombe de décompression) | medium | `_SAFE_HREF` accepte les images `data:` (PNG, JPEG, GIF, WebP) sans vérifier la taille déclarée | patch |
+| 4 | verif | Gardes SVG (`DOCTYPE`/`ENTITY`, `@import`, `url(...)`, `href` sans `xlink:`, rapport > 16) jamais testées | medium | Seul `xlink:href="/etc/passwd"` est testé ; supprimer `_CSS_URL` ou `_FORBIDDEN` laisse la suite verte | patch |
+| 5 | blind, edge | Seuil `"10"` ou `true` converti par Pydantic (mode souple) et enregistré | low | `SettingsRequest.overtime_threshold_pct: int \| float \| None` ; correction directe (`StrictInt \| StrictFloat`) | patch |
+| 6 | blind | Erreur du serveur conservée sous le champ pendant que l'utilisateur corrige | medium | `failure = refusal(save.error)` ; `save.error` ne s'efface qu'au prochain envoi | patch |
+| 7 | blind | Établissement non réglé : changer le nom seul envoie `country_code: null` → « Ce pays n'est pas pris en charge. » | medium | « Enregistrer » actif dès une modification ; message trompeur | patch |
+| 8 | blind, edge | Type MIME vide pour un `.svg` → logo valide refusé | medium | `file.type \|\| 'application/octet-stream'` (`establishment-api.ts:98`) ; déduire de l'extension | patch |
+| 9 | blind, edge | Formulaire jamais resynchronisé : un autre compte enregistre, la sauvegarde suivante l'écrase sans signe | medium | `useState(() => draftOf(settings))` ; plusieurs comptes par établissement depuis 1.6 | patch |
+| 10 | verif | Erreur sous les champs nom, pays, zone (et `aria-invalid` des `Combobox`) non testée | medium | Seul `SEUIL_HORS_BORNES` est testé ; `fakeServer` ne renvoie que ce code | patch |
+| 11 | edge | Panneau bloqué sur « Chargement des réglages… » si la liste des établissements échoue | low | Condition d'erreur absente de `SettingsPanel` ; ajout direct d'un état d'erreur | patch |
+| 12 | blind | Nom accessible de l'onglet « Réglages, à faire, À faire » (état répété) | low | Résumé `ONGLET_A_FAIRE` identique à l'état ; correction directe | patch |
+| 13 | blind, verif | `smoke-test.sh` : continuations de ligne perdues, `tr -d` coupé sur deux lignes | low | Shell valide mais illisible ; correction directe | patch |
+| 14 | blind, edge | PNG sous 1 Mo de très grandes dimensions stocké tel quel | low | La spec garde le PNG tel quel ; plafond = nouvelle règle ; navigateurs réduisent à 32 px | rejet (low) |
+| 15 | blind | Logo versionné jamais mis en cache (`no-store`), version changée à chaque enregistrement | low | Performance ; exemption du middleware = complexité | rejet (low) |
+| 16 | blind | Tests SPA faibles (`size: 0`, `toHaveBeenCalled`), cas « Retirer » en échec, 5xx, `/tabs` en échec | low | Hygiène de test ; chemins d'erreur génériques couverts en 1.3 | rejet (low) |
+| 17 | blind, edge | 404 `ETABLISSEMENT_INTROUVABLE` simultanés : redirection répétée | low | `navigate('/')` idempotent | rejet (low) |
+| 18 | blind | sprint-status `in-progress`, spec `in-review` | false | Le statut sprint suit l'étape 5 du workflow | rejet |
+| 19 | edge | `/tabs` en échec : onglets sans état, sans message | low | Les onglets restent utilisables | rejet (low) |
+| 20 | edge | 4xx autre que 422 (413, 409) sans Toast | low | Aucun chemin connu ne les produit (lecture bornée côté serveur) | rejet (low) |
+| 21 | blind, edge | Pas de contrôle de taille côté navigateur avant l'envoi | low | Le serveur refuse au-delà d'1 Mo en lisant par morceaux | rejet (low) |
 
 ## Verification
 

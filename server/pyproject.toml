@@ -8,7 +8,9 @@ dependencies = [
     "argon2-cffi~=25.1",
     "boto3~=1.44",
     "fastapi~=0.165",
+    "pillow~=13.0",
     "pyrage~=1.4",
+    "resvg-py~=0.5.0",
     "sqlalchemy~=2.1",
     "uvicorn",
 ]
@@ -78,6 +80,7 @@ source_modules = [
     "edt.adapters.exports",
     "edt.adapters.storage",
     "edt.adapters.crypto",
+    "edt.adapters.images",
 ]
 forbidden_modules = ["sqlalchemy", "alembic"]
 allow_indirect_imports = true
@@ -97,6 +100,7 @@ source_modules = [
     "edt.adapters.exports",
     "edt.adapters.storage",
     "edt.adapters.crypto",
+    "edt.adapters.images",
 ]
 forbidden_modules = ["ortools"]
 allow_indirect_imports = true
@@ -116,6 +120,7 @@ source_modules = [
     "edt.adapters.exports",
     "edt.adapters.storage",
     "edt.adapters.crypto",
+    "edt.adapters.images",
 ]
 forbidden_modules = ["argon2"]
 allow_indirect_imports = true
@@ -135,6 +140,7 @@ source_modules = [
     "edt.adapters.solver",
     "edt.adapters.holidays",
     "edt.adapters.exports",
+    "edt.adapters.images",
 ]
 forbidden_modules = ["boto3", "botocore", "s3transfer"]
 allow_indirect_imports = true
@@ -154,6 +160,27 @@ source_modules = [
     "edt.adapters.solver",
     "edt.adapters.holidays",
     "edt.adapters.exports",
+    "edt.adapters.images",
 ]
 forbidden_modules = ["pyrage"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "resvg et Pillow seulement dans adapters.images"
+type = "forbidden"
+source_modules = [
+    "edt.domain",
+    "edt.application",
+    "edt.web",
+    "edt.config",
+    "edt.cli",
+    "edt.adapters.db",
+    "edt.adapters.storage",
+    "edt.adapters.crypto",
+    "edt.adapters.security",
+    "edt.adapters.solver",
+    "edt.adapters.holidays",
+    "edt.adapters.exports",
+]
+forbidden_modules = ["resvg_py", "PIL"]
 allow_indirect_imports = true

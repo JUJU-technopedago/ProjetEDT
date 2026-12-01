@@ -28,6 +28,17 @@ class Code(StrEnum):
     # Établissements (story 1.6) : inexistant ou non rattaché, même réponse.
     ETABLISSEMENT_INTROUVABLE = "ETABLISSEMENT_INTROUVABLE"
 
+    # Réglages de l'établissement (story 2.1).
+    NOM_ETABLISSEMENT_INVALIDE = "NOM_ETABLISSEMENT_INVALIDE"
+    PAYS_NON_SUPPORTE = "PAYS_NON_SUPPORTE"
+    ZONE_INVALIDE = "ZONE_INVALIDE"
+    SEUIL_HORS_BORNES = "SEUIL_HORS_BORNES"
+    LOGO_TROP_LOURD = "LOGO_TROP_LOURD"
+    LOGO_FORMAT_REFUSE = "LOGO_FORMAT_REFUSE"
+    # Résumés des onglets de la page Établissement.
+    ONGLET_A_FAIRE = "ONGLET_A_FAIRE"
+    ONGLET_REGLAGES_FAIT = "ONGLET_REGLAGES_FAIT"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

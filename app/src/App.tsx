@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
-import { isLoginPath, setUnauthenticatedHandler } from './api/client'
+import { isLoginPath, setEstablishmentNotFoundHandler, setUnauthenticatedHandler } from './api/client'
 import { LoginPage } from './features/auth/LoginPage'
 import { RequireSession } from './features/auth/RequireSession'
 import { loginUrl } from './features/auth/next'
@@ -9,7 +9,7 @@ import { EstablishmentPage } from './features/establishment/EstablishmentPage'
 import { ChooseEstablishmentPage } from './features/establishments/ChooseEstablishmentPage'
 import { EstablishmentRedirect } from './features/establishments/EstablishmentRedirect'
 import { EstablishmentScope } from './features/establishments/EstablishmentScope'
-import { establishmentPath } from './features/establishments/establishments'
+import { establishmentPath, establishmentsQueryKey } from './features/establishments/establishments'
 import { MonthsPage } from './features/months/MonthsPage'
 import { NotFoundPage } from './features/shell/NotFoundPage'
 import { StandalonePage } from './features/shell/StandalonePage'
@@ -34,6 +34,21 @@ function useUnauthenticatedRedirect() {
   }, [navigate, queryClient])
 }
 
+/**
+ * Branche le `404 ETABLISSEMENT_INTROUVABLE` de l'intercepteur sur le routeur : la liste
+ * des établissements est oubliée (relue avant toute résolution), puis retour à `/`.
+ */
+function useEstablishmentNotFoundRedirect() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    setEstablishmentNotFoundHandler(() => {
+      queryClient.removeQueries({ queryKey: establishmentsQueryKey })
+      navigate('/', { replace: true })
+    })
+  }, [navigate, queryClient])
+}
+
 /** Route inconnue dans la coquille d'un établissement : retour à ses mois de planification. */
 function EstablishmentNotFound() {
   const { establishmentId } = useParams()
@@ -42,6 +57,7 @@ function EstablishmentNotFound() {
 
 function App() {
   useUnauthenticatedRedirect()
+  useEstablishmentNotFoundRedirect()
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

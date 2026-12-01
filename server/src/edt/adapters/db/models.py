@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     TypeDecorator,
@@ -76,11 +77,23 @@ class AuthSessionRow(Base):
 
 class EstablishmentRow(Base):
     __tablename__ = "establishment"
-    __table_args__ = (CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),)
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),
+        CheckConstraint(
+            "overtime_threshold_pct BETWEEN 0 AND 100", name="overtime_threshold_pct_range"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    # Réglages (story 2.1) : pays ISO 3166-1 alpha-2, nul tant que non réglé.
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    holiday_zone: Mapped[str | None] = mapped_column(String(40))
+    overtime_threshold_pct: Mapped[int] = mapped_column(Integer, server_default="0")
+    # PNG seul ; jamais chargé avec la ligne (cf. ``SqlEstablishmentRepository.get_logo``).
+    logo_png: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
 class AccountEstablishmentRow(Base):

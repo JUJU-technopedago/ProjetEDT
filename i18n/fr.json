@@ -18,7 +18,62 @@
       },
       "establishment": {
         "title": "Établissement",
-        "empty": "L'établissement n'est pas encore configuré."
+        "lead": "Ce qui ne change pas d'un mois à l'autre.",
+        "tabsLabel": "Rubriques de l'établissement",
+        "tabs": {
+          "reglages": "Réglages",
+          "types-de-cours": "Types de cours",
+          "salles": "Salles",
+          "professeurs": "Professeurs",
+          "jours-feries": "Jours fériés"
+        },
+        "empty": {
+          "types-de-cours": "Aucun type de cours pour l'instant.",
+          "salles": "Aucune salle pour l'instant.",
+          "professeurs": "Aucun professeur pour l'instant.",
+          "jours-feries": "Aucun jour férié chargé pour l'instant."
+        },
+        "loading": "Chargement des réglages…",
+        "unavailable": "Réglages indisponibles. Réessayer plus tard.",
+        "settings": {
+          "name": "Nom de l'établissement",
+          "country": "Pays",
+          "countryPlaceholder": "Choisir un pays…",
+          "countrySearch": "Rechercher un pays…",
+          "zone": "Zone des jours fériés",
+          "zonePlaceholder": "Choisir une zone…",
+          "threshold": "Seuil de dépassement (%)",
+          "thresholdHint": "Pourcentage du volume habituel qu'un professeur peut dépasser.",
+          "save": "Enregistrer",
+          "saving": "Enregistrement…",
+          "saved": "Réglages enregistrés."
+        },
+        "logo": {
+          "label": "Logo",
+          "hint": "PNG ou SVG, 1 Mo au plus.",
+          "none": "Aucun logo.",
+          "preview": "Logo actuel",
+          "add": "Ajouter un logo",
+          "replace": "Remplacer",
+          "remove": "Retirer",
+          "saved": "Logo enregistré.",
+          "removed": "Logo retiré."
+        },
+        "zones": {
+          "metropole": "Métropole",
+          "alsace-moselle": "Alsace-Moselle",
+          "guadeloupe": "Guadeloupe",
+          "guyane": "Guyane",
+          "la-reunion": "La Réunion",
+          "martinique": "Martinique",
+          "mayotte": "Mayotte",
+          "nouvelle-caledonie": "Nouvelle-Calédonie",
+          "polynesie-francaise": "Polynésie française",
+          "saint-barthelemy": "Saint-Barthélemy",
+          "saint-martin": "Saint-Martin",
+          "saint-pierre-et-miquelon": "Saint-Pierre-et-Miquelon",
+          "wallis-et-futuna": "Wallis-et-Futuna"
+        }
       },
       "notFound": {
         "title": "Page introuvable",
@@ -37,6 +92,14 @@
     },
     "common": {
       "close": "Fermer"
+    },
+    "statusTabs": {
+      "states": {
+        "todo": "à faire",
+        "done": "terminé",
+        "warning": "attention",
+        "blocking": "bloquant"
+      }
     },
     "combobox": {
       "placeholder": "Choisir…",
@@ -77,6 +140,14 @@
     "MOT_DE_PASSE_TROP_COURT": "Le mot de passe doit compter au moins {min_length} caractères.",
     "MOT_DE_PASSE_TROP_COURANT": "Ce mot de passe est trop courant. En choisir un autre.",
     "ETABLISSEMENT_INTROUVABLE": "Cet établissement est introuvable.",
+    "NOM_ETABLISSEMENT_INVALIDE": "Le nom doit compter entre 1 et {max_length} caractères.",
+    "PAYS_NON_SUPPORTE": "Ce pays n'est pas pris en charge.",
+    "ZONE_INVALIDE": "Choisir une zone pour la France (et seulement pour la France).",
+    "SEUIL_HORS_BORNES": "Le seuil doit être un nombre entier entre {min_pct} et {max_pct} %.",
+    "LOGO_TROP_LOURD": "Le logo dépasse 1 Mo. Choisir un fichier plus léger.",
+    "LOGO_FORMAT_REFUSE": "Le logo doit être une image PNG ou SVG lisible.",
+    "ONGLET_A_FAIRE": "À faire",
+    "ONGLET_REGLAGES_FAIT": "{name} · {country_code}",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

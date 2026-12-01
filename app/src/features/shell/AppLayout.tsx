@@ -13,7 +13,9 @@ import { LogoutButton } from '@/features/auth/LogoutButton'
 import { useSession } from '@/features/auth/session'
 import {
   type Establishment,
+  entryPath,
   establishmentPath,
+  logoUrl,
   rememberEstablishment,
 } from '@/features/establishments/establishments'
 import { t } from '@/i18n'
@@ -46,10 +48,18 @@ function SkipLink() {
   )
 }
 
+/** Logo de l'établissement, 32 px de haut au plus ; décoratif (le nom l'accompagne). */
+function BrandLogo({ establishment, className }: { establishment: Establishment; className?: string }) {
+  const src = logoUrl(establishment)
+  if (!src) return null
+  return <img src={src} alt="" className={cn('max-h-8 w-auto max-w-full shrink-0 object-contain', className)} />
+}
+
 /**
- * Marque : nom de l'établissement actif. Avec plusieurs établissements, bouton à chevron
- * ouvrant la liste (choix unique, l'actif sélectionné) ; un choix ouvre ses mois de planification et le
- * mémorise. Avec un seul, lien vers sa page « Établissement ».
+ * Marque : logo (s'il existe) et nom de l'établissement actif. Avec plusieurs établissements, bouton à chevron
+ * ouvrant la liste (choix unique, l'actif sélectionné) ; un choix y entre (`entryPath` : ses mois,
+ * ou Réglages tant qu'il n'est pas réglé) et le mémorise. Avec un seul, lien vers sa page
+ * « Établissement ».
  */
 function Brand({ active, establishments }: { active: Establishment; establishments: Establishment[] }) {
   const navigate = useNavigate()
@@ -62,9 +72,10 @@ function Brand({ active, establishments }: { active: Establishment; establishmen
     return (
       <Link
         to={establishmentPath(active.id, 'etablissement')}
-        className={cn(BRAND_CLASS, 'hover:underline')}
+        className={cn(BRAND_CLASS, 'flex flex-col items-start gap-2 hover:underline')}
       >
-        {active.name}
+        <BrandLogo establishment={active} />
+        <span className="min-w-0">{active.name}</span>
       </Link>
     )
   }
@@ -78,7 +89,10 @@ function Brand({ active, establishments }: { active: Establishment; establishmen
             'flex w-full items-center justify-between gap-2 text-left hover:bg-row-hover',
           )}
         >
-          <span className="min-w-0">{active.name}</span>
+          <span className="flex min-w-0 flex-col items-start gap-2">
+            <BrandLogo establishment={active} />
+            <span className="min-w-0">{active.name}</span>
+          </span>
           <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
         </button>
       </DropdownMenuTrigger>
@@ -94,14 +108,17 @@ function Brand({ active, establishments }: { active: Establishment; establishmen
         <DropdownMenuRadioGroup
           value={String(active.id)}
           onValueChange={(value) => {
-            const target = establishmentPath(Number(value))
-            chosen.current = target !== pathname
-            rememberEstablishment(Number(value))
+            const establishment = establishments.find((e) => String(e.id) === value)
+            if (!establishment) return
+            const target = entryPath(establishment)
+            chosen.current = target.split('?')[0] !== pathname
+            rememberEstablishment(establishment.id)
             navigate(target)
           }}
         >
           {establishments.map((establishment) => (
             <DropdownMenuRadioItem key={establishment.id} value={String(establishment.id)}>
+              <BrandLogo establishment={establishment} className="max-h-5" />
               <span className="break-words">{establishment.name}</span>
             </DropdownMenuRadioItem>
           ))}

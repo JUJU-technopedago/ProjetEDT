@@ -26,13 +26,14 @@ from edt.adapters.db.repositories import (
     SqlEstablishmentRepository,
     SqlSessionRepository,
 )
+from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.application.auth import AuthService, SystemClock
 from edt.application.establishments import EstablishmentService
 from edt.config import Settings, get_settings
 from edt.domain.codes import Code
 from edt.logging_config import configure_logging
-from edt.web import auth, establishments
+from edt.web import auth, establishment_settings, establishments
 from edt.web.access_log import AccessLogMiddleware
 from edt.web.errors import ApiError, ErrorResponse, error_response
 from edt.web.security import SecurityMiddleware
@@ -69,6 +70,8 @@ def get_health() -> HealthResponse:
 
 router.include_router(auth.router)
 router.include_router(establishments.router)
+router.include_router(establishment_settings.router)
+router.include_router(establishment_settings.countries_router)
 
 
 async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
@@ -131,6 +134,7 @@ def _lifespan(settings: Settings):  # noqa: ANN202
             accounts=accounts,
             establishments=SqlEstablishmentRepository(session_factory),
             clock=clock,
+            logos=LogoImageConverter(),
         )
         try:
             yield

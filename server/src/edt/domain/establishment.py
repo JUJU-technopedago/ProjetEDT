@@ -1,0 +1,157 @@
+"""Règles des réglages d'un établissement (story 2.1) : nom, pays, zone, seuil, logo.
+
+Un établissement est **réglé** quand son pays l'est. Les pays pris en charge sont la
+France (jours fériés de ``calendrier.api.gouv.fr``, par zone) et ceux de Nager.Date
+(fériés nationaux) ; la liste est figée ici, les libellés viennent de la SPA
+(``Intl.DisplayNames``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from edt.domain.codes import Code
+
+NAME_MAX_LENGTH = 80
+OVERTIME_THRESHOLD_MIN_PCT = 0
+OVERTIME_THRESHOLD_MAX_PCT = 100
+LOGO_MAX_BYTES = 1024 * 1024
+# Hauteur du PNG produit à partir d'un logo SVG.
+LOGO_SVG_HEIGHT = 256
+
+FRANCE = "FR"
+
+# Zones de ``calendrier.api.gouv.fr/jours-feries/<zone>`` (France seulement).
+FRANCE_HOLIDAY_ZONES: tuple[str, ...] = (
+    "metropole",
+    "alsace-moselle",
+    "guadeloupe",
+    "guyane",
+    "la-reunion",
+    "martinique",
+    "mayotte",
+    "nouvelle-caledonie",
+    "polynesie-francaise",
+    "saint-barthelemy",
+    "saint-martin",
+    "saint-pierre-et-miquelon",
+    "wallis-et-futuna",
+)
+
+# France plus les pays de Nager.Date (codes ISO 3166-1 alpha-2).
+SUPPORTED_COUNTRIES: frozenset[str] = frozenset(
+    """
+    AD AL AM AR AT AU AX BA BB BE BG BJ BO BR BS BW BY BZ CA CD CG CH CL CN CO CR CU CY
+    CZ DE DK DO EC EE EG ES FI FO FR GA GB GD GE GG GH GI GL GM GR GT GY HK HN HR HT HU
+    ID IE IM IS IT JE JM JP KE KR KZ LI LS LT LU LV MA MC MD ME MG MK MN MS MT MX MZ NA
+    NE NG NI NL NO NZ PA PE PG PH PL PR PT PY RO RS RU SE SG SI SJ SK SM SR SV TN TR UA
+    US UY VA VE VN ZA ZW
+    """.split()
+)
+
+
+class EstablishmentRuleError(Exception):
+    """Règle refusée : porte le ``code`` du registre et ses ``params``."""
+
+    def __init__(self, code: Code, params: dict[str, Any] | None = None) -> None:
+        super().__init__(code.value)
+        self.code = code
+        self.params = params or {}
+
+
+@dataclass(frozen=True, slots=True)
+class EstablishmentSettings:
+    """Réglages validés d'un établissement (sans le logo)."""
+
+    name: str
+    country_code: str | None
+    holiday_zone: str | None
+    overtime_threshold_pct: int
+
+
+def clean_name(name: str) -> str:
+    """Nom sans espaces autour ; refusé s'il est vide ou dépasse 80 caractères."""
+    cleaned = name.strip()
+    if not cleaned or len(cleaned) > NAME_MAX_LENGTH:
+        raise EstablishmentRuleError(
+            Code.NOM_ETABLISSEMENT_INVALIDE, {"max_length": NAME_MAX_LENGTH}
+        )
+    return cleaned
+
+
+def validate_settings(
+    name: str,
+    country_code: str | None,
+    holiday_zone: str | None,
+    overtime_threshold_pct: object,
+) -> EstablishmentSettings:
+    """Réglages saisis, validés dans l'ordre du formulaire ; lève :class:`EstablishmentRuleError`."""
+    cleaned = clean_name(name)
+    if country_code not in SUPPORTED_COUNTRIES:
+        raise EstablishmentRuleError(Code.PAYS_NON_SUPPORTE, {"country_code": country_code})
+    if country_code == FRANCE:
+        if holiday_zone not in FRANCE_HOLIDAY_ZONES:
+            raise EstablishmentRuleError(Code.ZONE_INVALIDE)
+    elif holiday_zone is not None:
+        raise EstablishmentRuleError(Code.ZONE_INVALIDE)
+    # ``bool`` est un ``int`` en Python : refusé aussi.
+    if (
+        isinstance(overtime_threshold_pct, bool)
+        or not isinstance(overtime_threshold_pct, int)
+        or not OVERTIME_THRESHOLD_MIN_PCT <= overtime_threshold_pct <= OVERTIME_THRESHOLD_MAX_PCT
+    ):
+        raise EstablishmentRuleError(
+            Code.SEUIL_HORS_BORNES,
+            {"min_pct": OVERTIME_THRESHOLD_MIN_PCT, "max_pct": OVERTIME_THRESHOLD_MAX_PCT},
+        )
+    return EstablishmentSettings(
+        name=cleaned,
+        country_code=country_code,
+        holiday_zone=holiday_zone,
+        overtime_threshold_pct=overtime_threshold_pct,
+    )
+
+
+def is_configured(settings: EstablishmentSettings) -> bool:
+    """Un établissement est réglé quand son pays l'est."""
+    return settings.country_code is not None
+
+
+# --- État des onglets de la page Établissement ------------------------------------------
+
+TAB_SETTINGS = "reglages"
+TAB_COURSE_TYPES = "types-de-cours"
+TAB_ROOMS = "salles"
+TAB_TEACHERS = "professeurs"
+TAB_HOLIDAYS = "jours-feries"
+TABS: tuple[str, ...] = (TAB_SETTINGS, TAB_COURSE_TYPES, TAB_ROOMS, TAB_TEACHERS, TAB_HOLIDAYS)
+
+STATE_TODO = "todo"
+STATE_DONE = "done"
+STATE_WARNING = "warning"
+STATE_BLOCKING = "blocking"
+
+
+@dataclass(frozen=True, slots=True)
+class TabStatus:
+    """État d'un onglet et son résumé ``{code, params}`` (texte dans le catalogue)."""
+
+    tab: str
+    state: str
+    summary_code: Code
+    summary_params: dict[str, Any]
+
+
+def tab_statuses(settings: EstablishmentSettings) -> list[TabStatus]:
+    """État des cinq onglets. Les contenus des stories 2.2 à 2.6 sont encore « à faire »."""
+    if is_configured(settings):
+        first = TabStatus(
+            TAB_SETTINGS,
+            STATE_DONE,
+            Code.ONGLET_REGLAGES_FAIT,
+            {"name": settings.name, "country_code": settings.country_code},
+        )
+    else:
+        first = TabStatus(TAB_SETTINGS, STATE_TODO, Code.ONGLET_A_FAIRE, {})
+    return [first, *(TabStatus(tab, STATE_TODO, Code.ONGLET_A_FAIRE, {}) for tab in TABS[1:])]

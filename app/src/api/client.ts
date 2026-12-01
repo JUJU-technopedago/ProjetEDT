@@ -70,3 +70,34 @@ const sessionInterceptor: Middleware = {
 }
 
 api.use(sessionInterceptor)
+
+type EstablishmentNotFoundHandler = () => void
+
+let onEstablishmentNotFound: EstablishmentNotFoundHandler = () => {
+  window.location.assign('/')
+}
+
+/** Remplace le retour par défaut (rechargement complet de `/`) par celui du routeur. */
+export function setEstablishmentNotFoundHandler(handler: EstablishmentNotFoundHandler): void {
+  onEstablishmentNotFound = handler
+}
+
+/**
+ * Accès à l'établissement retiré (ou établissement disparu) en cours de session : toute
+ * réponse `404 ETABLISSEMENT_INTROUVABLE` ramène à `/`, comme le 401 ramène à la connexion.
+ */
+const establishmentInterceptor: Middleware = {
+  async onResponse({ response }) {
+    if (response.status !== 404) return undefined
+    let body: unknown
+    try {
+      body = await response.clone().json()
+    } catch {
+      return undefined
+    }
+    if (isApiError(body) && body.code === 'ETABLISSEMENT_INTROUVABLE') onEstablishmentNotFound()
+    return undefined
+  },
+}
+
+api.use(establishmentInterceptor)

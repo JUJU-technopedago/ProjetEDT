@@ -31,6 +31,8 @@ type ComboboxProps = {
   className?: string
   'aria-label'?: string
   'aria-labelledby'?: string
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean
 }
 
 /** Liste de choix filtrable (shadcn : Popover + Command). */

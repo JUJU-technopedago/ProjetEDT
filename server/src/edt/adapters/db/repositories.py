@@ -14,6 +14,7 @@ from edt.adapters.db.models import (
     AuthSessionRow,
     EstablishmentRow,
 )
+from edt.domain.establishment import EstablishmentSettings
 from edt.domain.ports import Account, AuthSession, Establishment, EstablishmentMembers
 
 
@@ -107,8 +108,20 @@ class SqlSessionRepository:
             s.execute(delete(AuthSessionRow).where(AuthSessionRow.expires_at <= now))
 
 
-def _establishment(row: EstablishmentRow) -> Establishment:
-    return Establishment(id=row.id, name=row.name)
+# Présence du logo, lue sans charger le BLOB (colonne différée).
+_HAS_LOGO = EstablishmentRow.logo_png.is_not(None)
+
+
+def _establishment(row: EstablishmentRow, has_logo: bool) -> Establishment:
+    return Establishment(
+        id=row.id,
+        name=row.name,
+        country_code=row.country_code,
+        holiday_zone=row.holiday_zone,
+        overtime_threshold_pct=row.overtime_threshold_pct,
+        # Change à chaque envoi du logo (``updated_at`` est réécrit à chaque modification).
+        logo_version=f"{row.updated_at:%Y%m%d%H%M%S%f}" if has_logo else None,
+    )
 
 
 class SqlEstablishmentRepository:
@@ -117,20 +130,26 @@ class SqlEstablishmentRepository:
 
     def add(self, name: str, created_at: datetime) -> Establishment:
         with self._sf.begin() as s:
-            row = EstablishmentRow(name=name, created_at=created_at)
+            row = EstablishmentRow(
+                name=name, created_at=created_at, updated_at=created_at, overtime_threshold_pct=0
+            )
             s.add(row)
             s.flush()
-            return _establishment(row)
+            return _establishment(row, has_logo=False)
 
     def get(self, establishment_id: int) -> Establishment | None:
         with self._sf() as s:
-            row = s.get(EstablishmentRow, establishment_id)
-            return None if row is None else _establishment(row)
+            found = s.execute(
+                select(EstablishmentRow, _HAS_LOGO).where(EstablishmentRow.id == establishment_id)
+            ).first()
+            return None if found is None else _establishment(*found)
 
     def list_with_members(self) -> list[EstablishmentMembers]:
         with self._sf() as s:
-            rows = s.scalars(select(EstablishmentRow).order_by(EstablishmentRow.id)).all()
-            members: dict[int, list[str]] = {row.id: [] for row in rows}
+            rows = s.execute(
+                select(EstablishmentRow, _HAS_LOGO).order_by(EstablishmentRow.id)
+            ).all()
+            members: dict[int, list[str]] = {row.id: [] for row, _ in rows}
             for establishment_id, username in s.execute(
                 select(AccountEstablishmentRow.establishment_id, AccountRow.username)
                 .join(AccountRow, AccountRow.id == AccountEstablishmentRow.account_id)
@@ -138,25 +157,26 @@ class SqlEstablishmentRepository:
             ):
                 members[establishment_id].append(username)
             return [
-                EstablishmentMembers(_establishment(row), tuple(members[row.id])) for row in rows
+                EstablishmentMembers(_establishment(row, has_logo), tuple(members[row.id]))
+                for row, has_logo in rows
             ]
 
     def list_for_account(self, account_id: int) -> list[Establishment]:
         with self._sf() as s:
-            rows = s.scalars(
-                select(EstablishmentRow)
+            rows = s.execute(
+                select(EstablishmentRow, _HAS_LOGO)
                 .join(
                     AccountEstablishmentRow,
                     AccountEstablishmentRow.establishment_id == EstablishmentRow.id,
                 )
                 .where(AccountEstablishmentRow.account_id == account_id)
             ).all()
-            return [_establishment(row) for row in rows]
+            return [_establishment(row, has_logo) for row, has_logo in rows]
 
     def get_for_account(self, account_id: int, establishment_id: int) -> Establishment | None:
         with self._sf() as s:
-            row = s.scalar(
-                select(EstablishmentRow)
+            found = s.execute(
+                select(EstablishmentRow, _HAS_LOGO)
                 .join(
                     AccountEstablishmentRow,
                     AccountEstablishmentRow.establishment_id == EstablishmentRow.id,
@@ -165,8 +185,8 @@ class SqlEstablishmentRepository:
                     AccountEstablishmentRow.account_id == account_id,
                     EstablishmentRow.id == establishment_id,
                 )
-            )
-            return None if row is None else _establishment(row)
+            ).first()
+            return None if found is None else _establishment(*found)
 
     def grant(self, account_id: int, establishment_id: int) -> bool:
         with self._sf.begin() as s:
@@ -184,3 +204,40 @@ class SqlEstablishmentRepository:
                 )
             )
             return bool(result.rowcount)
+
+    def update_settings(
+        self,
+        establishment_id: int,
+        settings: EstablishmentSettings,
+        updated_at: datetime,
+    ) -> Establishment | None:
+        with self._sf.begin() as s:
+            result = s.execute(
+                update(EstablishmentRow)
+                .where(EstablishmentRow.id == establishment_id)
+                .values(
+                    name=settings.name,
+                    country_code=settings.country_code,
+                    holiday_zone=settings.holiday_zone,
+                    overtime_threshold_pct=settings.overtime_threshold_pct,
+                    updated_at=updated_at,
+                )
+            )
+            if not result.rowcount:
+                return None
+        return self.get(establishment_id)
+
+    def set_logo(self, establishment_id: int, png: bytes | None, updated_at: datetime) -> bool:
+        with self._sf.begin() as s:
+            result = s.execute(
+                update(EstablishmentRow)
+                .where(EstablishmentRow.id == establishment_id)
+                .values(logo_png=png, updated_at=updated_at)
+            )
+            return bool(result.rowcount)
+
+    def get_logo(self, establishment_id: int) -> bytes | None:
+        with self._sf() as s:
+            return s.scalar(
+                select(EstablishmentRow.logo_png).where(EstablishmentRow.id == establishment_id)
+            )

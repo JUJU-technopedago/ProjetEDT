@@ -223,10 +223,11 @@ def test_un_seul_etablissement(auth_client: TestClient, account: str) -> None:
     _cli("create-establishment", "Alliance de Lyon")
     _rattacher(account, 1)
 
-    assert auth_client.get("/api/establishments").json() == [{"id": 1, "name": "Alliance de Lyon"}]
+    attendu = {"id": 1, "name": "Alliance de Lyon", "configured": False, "logo_version": None}
+    assert auth_client.get("/api/establishments").json() == [attendu]
     response = auth_client.get("/api/establishments/1")
     assert response.status_code == 200
-    assert response.json() == {"id": 1, "name": "Alliance de Lyon"}
+    assert response.json() == attendu
 
 
 def test_plusieurs_etablissements_tries_par_nom(auth_client: TestClient, account: str) -> None:
@@ -283,8 +284,8 @@ def test_deux_comptes_chacun_ne_voit_que_le_sien(
     julien = _client_de(app, account)
     marie = _client_de(app, "marie")
 
-    assert julien.get("/api/establishments").json() == [{"id": 1, "name": "Alliance de Lyon"}]
-    assert marie.get("/api/establishments").json() == [{"id": 2, "name": "Alliance de Nice"}]
+    assert [e["name"] for e in julien.get("/api/establishments").json()] == ["Alliance de Lyon"]
+    assert [e["name"] for e in marie.get("/api/establishments").json()] == ["Alliance de Nice"]
     _introuvable(julien.get("/api/establishments/2"))
     _introuvable(marie.get("/api/establishments/1"))
 
@@ -321,4 +322,4 @@ def test_journal_d_acces_porte_establishment_id(
 def test_migration_0002_ne_cree_aucun_etablissement(database_path: Path, account: str) -> None:
     assert query(database_path, "SELECT COUNT(*) FROM establishment") == [(0,)]
     assert query(database_path, "SELECT COUNT(*) FROM account_establishment") == [(0,)]
-    assert query(database_path, "SELECT version_num FROM alembic_version") == [("0002",)]
+    assert query(database_path, "SELECT version_num FROM alembic_version") == [("0003",)]

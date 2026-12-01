@@ -8,6 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from edt.domain.establishment import EstablishmentSettings
+
 
 @dataclass(frozen=True, slots=True)
 class Account:
@@ -62,10 +64,19 @@ class SessionRepository(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class Establishment:
-    """Établissement (Alliance) dont les données sont isolées des autres."""
+    """Établissement (Alliance) dont les données sont isolées des autres.
+
+    Réglages (story 2.1) : pays (``None`` tant que l'établissement n'est pas réglé), zone
+    (France), seuil de dépassement ; ``logo_version`` est ``None`` sans logo et change à
+    chaque envoi.
+    """
 
     id: int
     name: str
+    country_code: str | None = None
+    holiday_zone: str | None = None
+    overtime_threshold_pct: int = 0
+    logo_version: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +106,35 @@ class EstablishmentRepository(Protocol):
 
     def revoke(self, account_id: int, establishment_id: int) -> bool:
         """Retire le rattachement ; ``False`` s'il n'existait pas."""
+        ...
+
+    def update_settings(
+        self,
+        establishment_id: int,
+        settings: EstablishmentSettings,
+        updated_at: datetime,
+    ) -> Establishment | None:
+        """Remplace nom, pays, zone et seuil ; ``None`` si l'établissement n'existe pas."""
+        ...
+
+    def set_logo(self, establishment_id: int, png: bytes | None, updated_at: datetime) -> bool:
+        """Enregistre (ou retire avec ``None``) le logo ; ``False`` si l'établissement n'existe pas."""
+        ...
+
+    def get_logo(self, establishment_id: int) -> bytes | None: ...
+
+
+class ImageRejectedError(Exception):
+    """Fichier illisible, ou d'un format autre que celui annoncé."""
+
+
+class LogoConverter(Protocol):
+    def png_from_png(self, data: bytes) -> bytes:
+        """Le PNG tel quel s'il est valide ; lève :class:`ImageRejectedError`."""
+        ...
+
+    def png_from_svg(self, data: bytes, height: int) -> bytes:
+        """PNG de ``height`` px de haut, sans ressource externe ; lève :class:`ImageRejectedError`."""
         ...
 
 
