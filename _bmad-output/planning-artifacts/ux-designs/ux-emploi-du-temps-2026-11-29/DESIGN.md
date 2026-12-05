@@ -3,7 +3,7 @@ name: emploi du temps
 description: Application web de planification mensuelle des cours (professeur et salle par séance) pour les Alliances françaises. Marque propre et neutre, personnalisable par établissement. shadcn/ui ; ce DESIGN.md précise seulement les écarts par rapport aux valeurs par défaut.
 status: final
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-05
 colors:
   # Écarts par rapport à shadcn. Les jetons non listés (background, foreground,
   # muted, muted-foreground, card, popover, border, input, ring) héritent de shadcn
@@ -27,7 +27,8 @@ colors:
   row-selected: '#F0FDFA'
   row-selected-marker: '#0F766E'
   active-cell-ring: '#0F766E'
-  availability-cell-border: '#737373'
+  unavailability-cell: '#525252'
+  unavailability-cell-border: '#737373'
 typography:
   # Famille Aptos (choix de Julien) : Aptos Display pour les titres, Aptos pour le texte.
   # Pile de repli complète dans chaque fontFamily. Chiffres tabulaires.
@@ -174,13 +175,13 @@ components:
     selected-marker: '3px left {colors.row-selected-marker}'
     active-cell: '2px inset {colors.active-cell-ring}'
     typography: '{typography.table}'
-  availability-cell-on:
-    background: '{colors.primary}'
-    foreground: '{colors.primary-foreground}'
+  unavailability-cell-on:
+    background: '{colors.unavailability-cell}'
+    foreground: '#FFFFFF'
     radius: '{rounded.sm}'
-  availability-cell-off:
+  unavailability-cell-off:
     background: '{colors.background}'
-    border: '{colors.availability-cell-border}'
+    border: '{colors.unavailability-cell-border}'
     radius: '{rounded.sm}'
   establishment-brand:
     typography: '{typography.section-title}'
@@ -198,7 +199,7 @@ L'interface hérite de **shadcn/ui** (validé par Julien ; versions à fixer en 
 
 Règle : **une couleur ne porte jamais seule une information.** Chaque état associe une couleur, une icône et un libellé. Ratio de contraste visé : au moins 4,5:1 pour chaque couple texte/fond ci-dessous (WCAG AA). Thème clair seulement en V1 [ASSUMPTION].
 
-- **Primaire, sarcelle (`#0F766E`)** : boutons principaux, élément de navigation actif, cases de disponibilité cochées. Elle a été choisie pour ne rappeler ni le bleu ni le rouge de l'Alliance française. [ASSUMPTION]
+- **Primaire, sarcelle (`#0F766E`)** : boutons principaux, élément de navigation actif. Elle a été choisie pour ne rappeler ni le bleu ni le rouge de l'Alliance française. [ASSUMPTION]
 - **Conforme (`status-ok`, `#15803D`)** : le bandeau « 0 violation » et le badge de charge « Conforme ».
 - **Attention (`status-warning`, `#B45309`)** : le sous-emploi, les heures manquantes après un rattrapage, et les données modifiées depuis la génération.
 - **Information (`status-info`, `#1D4ED8`)** : le sur-emploi resté dans le seuil. Ce n'est pas une faute, c'est un signal.
@@ -206,7 +207,8 @@ Règle : **une couleur ne porte jamais seule une information.** Chaque état ass
 - **Verrou (`locked`, `#6D28D9`)** : les affectations verrouillées, et uniquement elles.
 - **Surfaces d'état (`*-surface`)** : les fonds pâles des bandeaux et des badges, avec un texte de la couleur d'état correspondante.
 - **Sélection et focus** : `row-selected-marker` et `active-cell-ring` (sarcelle) marquent la ligne sélectionnée et la cellule active. Le fond `row-selected` seul ne suffit pas (contraste de 1,04:1 sur blanc).
-- **Bordure des cellules de disponibilité** (`availability-cell-border`, `#737373`) : 4,7:1 sur blanc, au-dessus du seuil de 3:1 pour une cible interactive (WCAG 1.4.11).
+- **Bordure des cellules de la grille** (`unavailability-cell-border`, `#737373`) : 4,7:1 sur blanc, au-dessus du seuil de 3:1 pour une cible interactive (WCAG 1.4.11).
+- **Cellule indisponible** (`unavailability-cell`, `#525252`, gris neutre foncé) : 7,8:1 sur blanc. Un gris plutôt que la sarcelle : une case cochée signale une contrainte, pas une action.
 
 
 ## Typography
@@ -239,7 +241,7 @@ Hérité de shadcn. Seuls les éléments flottants (menus, listes déroulantes, 
 
 ## Shapes
 
-Des angles discrets, pour un rendu d'outil : `rounded.sm` (4 px) pour les champs, les cellules de disponibilité et le verrou ; `rounded.md` (6 px) pour les boutons et les bandeaux ; `rounded.lg` (8 px) pour les cartes, les dialogues et les cartes de diagnostic. La forme de pilule (`rounded.full`) est réservée aux badges d'état et de niveau CECRL.
+Des angles discrets, pour un rendu d'outil : `rounded.sm` (4 px) pour les champs, les cellules de la grille d'indisponibilités et le verrou ; `rounded.md` (6 px) pour les boutons et les bandeaux ; `rounded.lg` (8 px) pour les cartes, les dialogues et les cartes de diagnostic. La forme de pilule (`rounded.full`) est réservée aux badges d'état et de niveau CECRL.
 
 ## Components
 
@@ -263,7 +265,7 @@ Les composants propres au produit, ou ajustés :
 - **Tableaux de configuration** : même anatomie que le tableau de planning. La cellule en édition porte le contour `{colors.active-cell-ring}`. Une ligne qui vient d'être ajoutée porte brièvement le liseré `{colors.row-selected-marker}` et la mention « ✓ Enregistré ».
 - **Badge de niveau** : une pilule neutre (`Badge` variante `outline`) avec le niveau CECRL (A1 à C2). Les niveaux préférés portent une étoile pleine, les niveaux seulement autorisés n'en ont pas.
 - **Carte de diagnostic** (`diagnostic-card`) : un fond `{colors.status-violation-surface}`, une bordure gauche `{colors.status-violation}` et un angle `{rounded.lg}`. Elle contient une cause en `{typography.body}` gras, puis les pistes de solution sous forme de boutons secondaires.
-- **Grille de disponibilités** : six colonnes, du lundi au samedi, et des lignes de 30 minutes. Une cellule cochée prend `availability-cell-on` (`{colors.primary}`), une cellule vide prend `availability-cell-off` (fond `background`, bordure `{colors.availability-cell-border}`). Les heures pleines portent un trait plus marqué que les demi-heures.
+- **Grille des indisponibilités récurrentes** : six colonnes, du lundi au samedi, et des lignes de 30 minutes. Un professeur est disponible par défaut : une cellule cochée est **indisponible** et prend `unavailability-cell-on` (`{colors.unavailability-cell}`) ; une cellule vide est disponible et prend `unavailability-cell-off` (fond `background`, bordure `{colors.unavailability-cell-border}`). Les hachures restent réservées aux horaires des types de cours, affichés comme repères. Les heures pleines portent un trait plus marqué que les demi-heures.
 - **Statut de mois** (`month-status-*`) : une pilule avec une icône et un libellé. « En préparation » (`preparing`, neutre), « Calcul en cours » (`computing`, information), « Généré · conforme » (`ok`, conforme), « À revoir » (`review`, attention), « Infaisable » (`infeasible`, violation). « Exporté » s'ajoute comme mention texte avec la date, sans pilule.
 - **Barre d'onglets avec état** (`tab-status-*`) : le `Tabs` shadcn, avec une icône d'état devant chaque libellé (coche, cercle vide, triangle d'attention, croix) dans la couleur du jeton correspondant. L'onglet actif garde le soulignement `{colors.primary}` de 2 px. Le résumé de l'onglet (« 2 sessions · 9 groupes ») s'affiche en `{typography.label}` sous le libellé, en `{colors.muted-foreground}`.
 - **Option désactivée avec raison** (`option-disabled`) : dans une `Combobox`, le nom est en `{colors.muted-foreground}` et la raison est écrite dessous en `{typography.label}`. Il n'y a pas d'icône d'interdiction.

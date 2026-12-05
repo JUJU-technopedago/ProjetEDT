@@ -64,11 +64,11 @@ Aujourd'hui, l'emploi du temps de l'Alliance se construit à la main sur Excel. 
 - **Mois de planification** : mois planifié d'un seul tenant. Il regroupe **toutes les sessions actives** pendant ce mois, qui partagent les mêmes professeurs et les mêmes salles [HYPOTHÈSE : un mois civil, du 1er au dernier jour]. Chaque mois de planification est **indépendant** : l'outil gère un calendrier mensuel, sans continuité avec le mois précédent ni le suivant.
 - **Groupe** : ensemble d'étudiants qui suivent un type de cours, pendant une session et à un niveau donné.
 - **Séance** : une occurrence datée de cours pour un groupe, avec une date, une heure de début et une heure de fin. Elle est déduite du type de cours et du calendrier de la session.
-- **Professeur** : enseignant défini par ses niveaux autorisés, ses niveaux préférés, ses disponibilités et son volume horaire prévu.
+- **Professeur** : enseignant défini par ses niveaux autorisés, ses niveaux préférés, ses indisponibilités et son volume horaire prévu.
 - **Niveaux autorisés** : niveaux qu'un professeur peut enseigner. C'est une contrainte stricte.
 - **Niveaux préférés** : sous-ensemble des niveaux autorisés, à privilégier. C'est une préférence.
-- **Disponibilité** : créneau hebdomadaire récurrent où un professeur peut enseigner. Tout créneau hors disponibilité est une **indisponibilité régulière**.
-- **Absence** : indisponibilité ponctuelle et datée d'un professeur.
+- **Indisponibilité récurrente** : créneau hebdomadaire où un professeur ne peut pas enseigner (par exemple tous les mardis de 9 h à 12 h). En dehors de ses indisponibilités et de ses absences, un professeur est **disponible**.
+- **Absence** : indisponibilité datée d'un professeur, à n'importe quelles dates. Elle porte sur **un jour** (journée entière par défaut, ou plage horaire) ou sur **une période** de plusieurs jours, par exemple des congés : journées entières par défaut, avec une heure de départ possible le premier jour (départ à 13 h) et une heure de retour possible le dernier jour (retour à 13 h). L'outil ne distingue pas un congé d'une indisponibilité ponctuelle.
 - **Volume horaire prévu** : nombre d'heures qu'un professeur doit assurer sur le mois de planification, tous types de cours confondus.
 - **Seuil de dépassement** : pourcentage, fixé par le Responsable planning, au-delà duquel le volume horaire prévu d'un professeur ne peut jamais être dépassé.
 - **Jour férié** : date sans aucune séance.
@@ -116,13 +116,13 @@ Le Responsable planning peut créer, modifier et archiver des professeurs, avec 
 - Les niveaux préférés font obligatoirement partie des niveaux autorisés.
 - Un professeur archivé n'est plus proposé dans les nouveaux plannings, mais reste visible dans les plannings passés.
 
-#### FR-6 : Saisir les disponibilités récurrentes
-Le Responsable planning peut définir, pour chaque professeur, ses créneaux hebdomadaires de disponibilité.
+#### FR-6 : Saisir les indisponibilités récurrentes
+Le Responsable planning peut définir, pour chaque professeur, ses créneaux hebdomadaires d'indisponibilité. Sans indisponibilité, un professeur est disponible sur tous les créneaux.
 - Une saisie visuelle sur une grille de la semaine est attendue [HYPOTHÈSE, à préciser en UX].
 
 #### FR-7 : Saisir les absences
-Le Responsable planning peut saisir une absence datée pour un professeur, sur une journée entière ou une plage horaire.
-- Une absence saisie après la génération déclenche le remplacement (FR-19) pour les séances concernées.
+Le Responsable planning peut saisir une absence pour un professeur, à tout moment et à n'importe quelles dates : un jour (journée entière par défaut, ou plage horaire) ou une période (journées entières par défaut, heure de départ le premier jour et heure de retour le dernier jour possibles).
+- Une absence saisie après la génération, sur la fiche du professeur ou dans le mois, déclenche le remplacement (FR-19) pour les séances concernées.
 
 ### 4.3 Sessions et groupes
 **Description :** chaque session regroupe ce qui sera planifié. Réalise UJ-1.
@@ -149,7 +149,7 @@ Le Responsable planning peut lancer la génération du planning d'un mois de pla
 #### FR-12 : Respecter les contraintes strictes
 Tout planning produit respecte, sans exception, les contraintes suivantes :
 - **C-1** : un professeur n'a jamais deux séances qui se chevauchent.
-- **C-2** : un professeur n'est jamais affecté hors de ses disponibilités, ni pendant une absence.
+- **C-2** : un professeur n'est jamais affecté pendant une indisponibilité récurrente, ni pendant une absence.
 - **C-3** : un professeur n'est jamais affecté à un groupe dont le niveau ne fait pas partie de ses niveaux autorisés.
 - **C-4** : une salle n'accueille jamais deux séances qui se chevauchent.
 - **C-5** : chaque séance a exactement un professeur et une salle.
@@ -185,7 +185,7 @@ Quand aucun planning ne respecte toutes les contraintes strictes, le système af
 - Le diagnostic présente un ensemble de causes **minimal** : lever une seule de ces causes rend le problème faisable, ou fait changer le diagnostic. Il ne liste pas toutes les contraintes.
 
 #### FR-16 : Proposer des solutions
-Pour chaque cause, le système propose au moins une modification qui lèverait le blocage. Exemples : autoriser un niveau pour un professeur, ajouter une disponibilité, libérer une salle, relever le seuil de dépassement, retirer un groupe.
+Pour chaque cause, le système propose au moins une modification qui lèverait le blocage. Exemples : autoriser un niveau pour un professeur, retirer une indisponibilité, libérer une salle, relever le seuil de dépassement, retirer un groupe.
 - Les propositions ne s'appliquent jamais automatiquement. Le Responsable planning choisit, puis relance la génération.
 
 ### 4.6 Jours fériés et remplacements
@@ -310,7 +310,7 @@ Toutes les fonctionnalités de FR-1 à FR-28.
 | §3 | Pas de sous-niveaux du CECRL (A1.1…) en V1 |
 | §3 | Le mois de planification est un mois civil |
 | FR-4 | Le seuil de dépassement vaut 0 % par défaut et s'applique à tous les professeurs |
-| FR-6 | Les disponibilités se saisissent sur une grille de la semaine |
+| FR-6 | Les indisponibilités récurrentes se saisissent sur une grille de la semaine |
 | FR-8 | Une session peut se créer en dupliquant les groupes de la précédente |
 | FR-12 | Aucun temps de battement entre deux séances |
 | FR-14 | Le test de performance porte sur environ 20 groupes |

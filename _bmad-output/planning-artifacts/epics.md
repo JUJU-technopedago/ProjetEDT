@@ -24,13 +24,13 @@ FR2 : Le Responsable planning peut créer, modifier et supprimer des types de co
 FR3 : Le Responsable planning indique le pays de l'établissement. Le système charge les jours fériés officiels de ce pays pour l'année, depuis une source fiable (gouvernementale de préférence), affiche la source et la date de consultation, permet d'ajouter, supprimer ou corriger un jour férié (les corrections priment), signale une source injoignable en laissant la saisie manuelle possible. Aucune séance n'est planifiée un jour férié.
 FR4 : Le Responsable planning fixe un seuil de dépassement en pourcentage (0 à 100 %, 0 % par défaut), commun à tous les professeurs.
 FR5 : Le Responsable planning peut créer, modifier et archiver des professeurs : nom, niveaux autorisés, niveaux préférés (inclus dans les autorisés), volume horaire prévu. Un professeur archivé n'est plus proposé dans les nouveaux plannings mais reste visible dans les plannings passés.
-FR6 : Le Responsable planning définit pour chaque professeur ses créneaux hebdomadaires de disponibilité, sur une grille de la semaine.
-FR7 : Le Responsable planning saisit une absence datée (journée entière ou plage horaire). Une absence saisie après la génération déclenche le remplacement (FR19) pour les séances concernées.
+FR6 : Le Responsable planning définit pour chaque professeur ses créneaux hebdomadaires d'indisponibilité, sur une grille de la semaine ; sans indisponibilité, il est disponible.
+FR7 : Le Responsable planning saisit une absence à n'importe quelles dates : un jour (journée entière par défaut, ou plage horaire) ou une période (journées entières par défaut, heure de départ et heure de retour possibles aux bornes), sur la fiche du professeur ou depuis le mois ; aucun type ni motif stocké. Une absence saisie après la génération déclenche le remplacement (FR19) pour les séances concernées.
 FR8 : Le Responsable planning crée une session avec un type de cours et une date de début ; la date de fin se déduit de la durée de session. Une session peut reprendre les groupes de la précédente.
 FR9 : Le Responsable planning crée, modifie et supprime les groupes d'une session, avec un nom et un niveau.
 FR10 : Le système génère les séances de chaque groupe à partir des horaires fixes et du calendrier de la session, en excluant les jours fériés, et liste les séances retirées pour permettre le rattrapage.
 FR11 : Le Responsable planning lance la génération d'un mois de planification : toutes les sessions actives du mois sont calculées ensemble, les affectations verrouillées sont conservées, et le résultat est soit un planning complet, soit un diagnostic, jamais un planning partiel présenté comme valide.
-FR12 : Tout planning produit respecte les contraintes strictes C-1 à C-8 (pas de chevauchement professeur, disponibilités et absences, niveaux autorisés, pas de chevauchement salle, un professeur et une salle par séance, plafond de charge avec seuil, allongement ≤ 30 min, même salle pour tout le groupe). Deux séances qui se touchent sans se chevaucher sont autorisées.
+FR12 : Tout planning produit respecte les contraintes strictes C-1 à C-8 (pas de chevauchement professeur, indisponibilités et absences, niveaux autorisés, pas de chevauchement salle, un professeur et une salle par séance, plafond de charge avec seuil, allongement ≤ 30 min, même salle pour tout le groupe). Deux séances qui se touchent sans se chevaucher sont autorisées.
 FR13 : Parmi les plannings valides, le système retient celui qui satisfait le mieux les préférences P-4, puis P-2, P-3 et P-1 (ordre strict, non réglable) ; sur le jeu de référence, aucun autre planning valide ne le bat.
 FR14 : Le système revérifie chaque planning contre C-1 à C-8, indépendamment du calcul, avant affichage et avant tout export ; il affiche le statut de conformité (« 0 violation ») et désigne précisément toute violation.
 FR15 : Quand aucun planning valide n'existe, le système affiche un diagnostic en langage clair qui nomme les éléments et contraintes en cause, sous forme d'un ensemble de causes minimal.
@@ -89,7 +89,7 @@ NFR12 (Coût) : budget d'hébergement modeste, adapté à quelques établissemen
 - AD-16 : comptes créés par l'exploitant avec la CLI (`edt create-account` en Argon2id, `edt create-establishment`, `edt grant`, `edt revoke`), sans rôles en V1 ; session en base (cookie `HttpOnly; Secure; SameSite=Strict`, expiration glissante) ; tentatives de connexion limitées ; toutes les routes `/api/*` protégées sauf `/api/auth/login` ; `401 SESSION_EXPIREE` ; retour après connexion limité aux chemins internes ; réinitialisation par `edt create-account --reset`.
 - AD-17 : données serveur via TanStack Query uniquement ; filtres, tri et onglet ouvert dans l'URL ; « Annuler » d'un Toast = restauration serveur de l'état précédent exact, verrou compris.
 - AD-19 : isolation des établissements dans une base partagée : `establishment_id` non nul sur toute table métier (test sur les métadonnées), appartenance `account_establishment`, routes métier sous `/api/establishments/{id}/…` avec `404 ETABLISSEMENT_INTROUVABLE` hors appartenance, dépôts toujours filtrés, test d'isolation par ressource, établissement actif dans l'URL de la SPA (`/e/{id}/…`), `establishment_id` dans les journaux.
-- AD-18 : chaque mois est autonome : à la création, copie des professeurs du mois (présence, niveaux, volume, disponibilités), du seuil, des jours fériés effectifs et des horaires des types de cours de chaque session ; vérificateur, solveur, charge et empreinte ne lisent que ces tables ; l'établissement ne touche jamais un mois existant ; archivés non copiés ; sessions et rattrapages bornés au mois (`SESSION_HORS_MOIS`) ; reprise du mois précédent = groupes seulement.
+- AD-18 : chaque mois est autonome : à la création, copie des professeurs du mois (présence, niveaux, volume, indisponibilités récurrentes), du seuil, des jours fériés effectifs et des horaires des types de cours de chaque session ; vérificateur, solveur, charge et empreinte ne lisent que ces tables ; l'établissement ne touche jamais un mois existant ; absences non copiées (faits datés rattachés au professeur, lus par le mois pour ses dates) ; archivés non copiés ; sessions et rattrapages bornés au mois (`SESSION_HORS_MOIS`) ; reprise du mois précédent = groupes seulement.
 
 **Conventions transverses**
 - Code en anglais selon le glossaire FR → code ; textes utilisateur via le catalogue seulement.
@@ -116,20 +116,20 @@ UX-DR6 : Page Établissement en cinq onglets (Réglages · Types de cours · Sal
 UX-DR7 : Page d'un mois en quatre onglets (Groupes · Professeurs du mois · Fériés et rattrapages · Planning), l'onglet Diagnostic remplaçant Planning si la génération est infaisable ; en-tête avec le statut du mois et le bouton « Générer le planning » visible depuis tous les onglets ; « Groupes » ouvert par défaut tant que le mois n'est pas généré, « Planning » ensuite.
 UX-DR8 : Barre d'onglets avec état : icône d'état (à faire, terminé, attention, bloquant) et résumé sous le libellé (« 2 sessions · 9 groupes »), en texte accessible ; ordre de remplissage libre ; conditions bloquantes : aucune session, session sans groupe, groupe touché par un férié sans mode de rattrapage.
 UX-DR9 : Statuts d'un mois en pilules `month-status-*` : En préparation, Calcul en cours, Généré · conforme, À revoir, Infaisable ; mention texte « Exporté le … » et « Exporté le … · modifié depuis ».
-UX-DR10 : Règles d'empilement : au plus un `Sheet` à la fois, contenu remplacé avec « Retour » pour une navigation interne, seul un `AlertDialog` au-dessus d'un `Sheet` ; panneaux latéraux non modaux (charge, remplacement) à côté du tableau ; le `Sheet` modal est réservé à la grille de disponibilités et aux pistes du diagnostic.
+UX-DR10 : Règles d'empilement : au plus un `Sheet` à la fois, contenu remplacé avec « Retour » pour une navigation interne, seul un `AlertDialog` au-dessus d'un `Sheet` ; panneaux latéraux non modaux (charge, remplacement) à côté du tableau ; le `Sheet` modal est réservé à la grille des indisponibilités, à la liste des absences et aux pistes du diagnostic.
 
 **Composants de configuration**
 UX-DR11 : Tableaux de configuration modifiables comme dans Excel (types de cours, salles, professeurs, groupes, professeurs du mois) : `Tab` cellule suivante, `Entrée` valide et ouvre une nouvelle ligne, `Échap` annule ; enregistrement à la validation ou en quittant la ligne, marque « ✓ Enregistré » et Toast « Annuler » 10 s ; ligne invalide gardée en édition avec l'erreur sous la cellule.
 UX-DR12 : Tableau des types de cours : nom, jours (six cases lundi–samedi), début, fin, durée de session, volume par groupe, colonne Cohérence en direct (forme compacte « 60 h prévues, horaires : 57 h »), non bloquante.
-UX-DR13 : Tableau des professeurs (Établissement) : nom, sélecteur de niveaux, volume habituel par mois, résumé des disponibilités habituelles avec bouton « Disponibilités » ; archivage via le menu de ligne ; case « Afficher les archivés ».
+UX-DR13 : Tableau des professeurs (Établissement) : nom, sélecteur de niveaux, volume habituel par mois, résumé des indisponibilités récurrentes (« Toujours disponible » par défaut) avec bouton « Indisponibilités », résumé des absences avec bouton « Absences » (`Sheet` de la liste) ; archivage via le menu de ligne ; case « Afficher les archivés ».
 UX-DR14 : Sélecteur de niveaux : six pastilles A1–C2 à trois états cycliques au clic (non autorisé en pointillés, autorisé en contour sarcelle, préféré en fond plein avec étoile) ; préférés toujours inclus dans les autorisés ; clavier flèches + `Espace`.
-UX-DR15 : Grille de disponibilités dans un `Sheet` : lundi–samedi, 7 h–22 h, pas de 30 min ; glisser pour cocher/décocher selon la première cellule, clic unitaire ; horaires des types de cours en hachures comme repères ; raccourcis « Copier le lundi sur toute la semaine » et « Tout effacer » ; depuis le mois, case « Enregistrer aussi comme disponibilités habituelles » (décochée) ; enregistrement explicite, avertissement à la fermeture sans enregistrer ; clavier complet (flèches, `Espace`, `Maj`+flèches), annonce « Mardi 9 h–9 h 30, disponible ».
+UX-DR15 : Grille des indisponibilités récurrentes dans un `Sheet` (cellule cochée = indisponible) : lundi–samedi, 7 h–22 h, pas de 30 min ; glisser pour cocher/décocher selon la première cellule, clic unitaire ; horaires des types de cours en hachures comme repères ; raccourcis « Copier le lundi sur toute la semaine » et « Tout effacer » ; depuis le mois, case « Enregistrer aussi comme indisponibilités habituelles » (décochée) ; enregistrement explicite, avertissement à la fermeture sans enregistrer ; clavier complet (flèches, `Espace`, `Maj`+flèches), annonce « Mardi 9 h–9 h 30, indisponible ».
 UX-DR16 : Réglages de l'établissement : nom, pays (pilote les jours fériés, indépendant de la langue), zone pour la France, logo (PNG/SVG ≤ 1 Mo), seuil de dépassement ; enregistrement explicite.
 UX-DR17 : Liste des jours fériés : sélecteur d'année, origine de chaque date (« Source officielle », « Ajouté à la main », « Corrigé »), source et date de consultation affichées, « Recharger depuis la source » qui conserve les corrections, bandeau Attention si la source est injoignable.
 UX-DR18 : Dialogue Créer un mois : choix du mois (mois existants grisés « Déjà créé »), une case par type de cours avec date de début (par défaut le premier jour prévu), date de fin en lecture seule, option « Reprendre les groupes du mois précédent » cochée par défaut ; copie systématique des valeurs habituelles.
 UX-DR19 : Liste des groupes par session : nom et niveau modifiables ; boutons d'ajout rapide « + A1 »… « + C2 » ; nom proposé automatiquement (niveau.numéro d'ordre dans le mois : A1.1, A1.2…), modifiable et unique dans le mois ; suppression d'un groupe planifié par `AlertDialog` avec le nombre de séances.
-UX-DR20 : Tableau Professeurs du mois : interrupteur « Ce mois-ci », volume du mois, disponibilités du mois (résumé + grille), heures disponibles calculées (fériés et absences déduits), absences (puces + « + Absence ») ; marque « modifié pour ce mois » avec « Habituel : 32 h · Reprendre l'habituel » ; ligne en Attention si heures disponibles < volume.
-UX-DR21 : Saisie d'absence en `Popover` sur la ligne : date ou plage, journée entière ou plage horaire, aucun champ motif ; si le mois est généré et des séances affectées sont touchées, bandeau « N séances touchées. Proposer des remplaçants. » qui ouvre Planning avec le panneau Remplacement.
+UX-DR20 : Tableau Professeurs du mois : interrupteur « Ce mois-ci », volume du mois, indisponibilités du mois (résumé + grille), heures disponibles calculées sur les créneaux de cours du mois (indisponibilités, fériés et absences déduits), absences (puces + « + Absence ») ; marque « modifié pour ce mois » avec « Habituel : 32 h · Reprendre l'habituel » ; ligne en Attention si heures disponibles < volume.
+UX-DR21 : Saisie d'absence (même formulaire dans le `Sheet` Absences et en `Popover` sur la ligne du mois) : « Un jour » ou « Une période », journée entière par défaut, heures demandées aux bornes si décochée (« Part à », « Revient à »), dates non limitées au mois, aucun champ motif ; si le mois est généré et des séances affectées sont touchées, bandeau « N séances touchées. Proposer des remplaçants. » qui ouvre Planning avec le panneau Remplacement.
 UX-DR22 : Onglet Fériés et rattrapages : par groupe touché, séances retirées, heures perdues, choix segmenté « En fin de session / Par allongement », résultat en direct (« Rattrapé en totalité » / « 1 h 30 manquante ») ; bouton « Appliquer à tous les groupes touchés » ; aucun choix par défaut ; un nouveau groupe touché remet l'onglet « à faire ».
 
 **Composants du planning**
@@ -158,8 +158,8 @@ FR2 : Epic 2 - Types de cours, horaires et cohérence
 FR3 : Epic 2 - Jours fériés (source, corrections)
 FR4 : Epic 2 - Seuil de dépassement
 FR5 : Epic 2 - Professeurs (niveaux, volume, archivage)
-FR6 : Epic 2 - Disponibilités habituelles (grille)
-FR7 : Epic 3 (saisie de l'absence dans le mois) et Epic 7 (remplacement déclenché)
+FR6 : Epic 2 - Indisponibilités récurrentes (grille)
+FR7 : Epic 2 (saisie sur la fiche du professeur), Epic 3 (affichage et ajout dans le mois) et Epic 7 (remplacement déclenché)
 FR8 : Epic 3 - Création du mois et de ses sessions
 FR9 : Epic 3 - Groupes
 FR10 : Epic 3 - Séances déduites et séances retirées
@@ -189,8 +189,8 @@ Le Responsable planning se connecte à son compte sur une adresse HTTPS, choisit
 **FRs covered:** FR27, FR28 · NFR4 à NFR9, NFR11, NFR12 · AD-1 à AD-3, AD-9, AD-10, AD-14 à AD-17, AD-19 · UX-DR1 à UX-DR5, UX-DR10, UX-DR33 à UX-DR37 (fondations)
 
 ### Epic 2 : Décrire l'établissement
-Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de la page Établissement, les réglages, les types de cours et leurs horaires, les salles, les professeurs (niveaux, volume et disponibilités habituels) et les jours fériés chargés depuis la source officielle.
-**FRs covered:** FR1, FR2, FR3, FR4, FR5, FR6 · AD-12, AD-14 · UX-DR6, UX-DR11 à UX-DR17
+Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de la page Établissement, les réglages, les types de cours et leurs horaires, les salles, les professeurs (niveaux, volume, indisponibilités récurrentes et absences) et les jours fériés chargés depuis la source officielle.
+**FRs covered:** FR1, FR2, FR3, FR4, FR5, FR6, FR7 (saisie) · AD-12, AD-14 · UX-DR6, UX-DR11 à UX-DR17
 
 ### Epic 3 : Préparer un mois
 Le Responsable planning crée un mois, reprend les groupes du mois précédent, ajoute des groupes nommés automatiquement, ajuste les professeurs du mois et leurs absences, voit les séances retirées par un férié et choisit le rattrapage.
@@ -507,32 +507,36 @@ afin que l'outil sache qui peut enseigner quoi, et combien.
 **Quand** on les inspecte
 **Alors** il n'existe aucun champ de coordonnées (NFR10)
 
-### Story 2.5 : Saisir les disponibilités habituelles sur une grille
+### Story 2.5 : Saisir les indisponibilités récurrentes sur une grille
 
 En tant que Responsable planning,
-je veux dessiner les disponibilités habituelles d'un professeur sur une grille de la semaine,
-afin de les saisir plus vite qu'avec des formulaires.
+je veux dessiner les indisponibilités récurrentes d'un professeur sur une grille de la semaine,
+afin de dire en quelques gestes quand il ne peut jamais enseigner.
 
 **Acceptance Criteria:**
 
+**Étant donné** un professeur sans indisponibilité
+**Quand** je regarde sa ligne
+**Alors** elle affiche « Toujours disponible » : un professeur est disponible par défaut (FR6)
+
 **Étant donné** la ligne d'un professeur
-**Quand** je clique sur « Disponibilités »
+**Quand** je clique sur « Indisponibilités »
 **Alors** un `Sheet` s'ouvre avec une grille du lundi au samedi, de 7 h à 22 h, par tranches de 30 minutes (UX-DR15, FR6)
 **Et** les horaires des types de cours existants s'affichent en hachures comme repères
 
 **Étant donné** la grille
 **Quand** je fais glisser la souris depuis une cellule vide
-**Alors** toutes les cellules parcourues deviennent disponibles ; depuis une cellule disponible, elles deviennent indisponibles ; un clic n'agit que sur une cellule
+**Alors** toutes les cellules parcourues deviennent indisponibles ; depuis une cellule indisponible, elles redeviennent disponibles ; un clic n'agit que sur une cellule
 **Et** « Copier le lundi sur toute la semaine » et « Tout effacer » fonctionnent
 
 **Étant donné** des modifications non enregistrées
 **Quand** je ferme le `Sheet`
 **Alors** une confirmation me prévient
-**Et** « Enregistrer » stocke les créneaux dans `availability` (minutes entières, jours ISO) et met à jour le résumé de la ligne (« lun–ven 9 h–12 h · 15 h/sem. »)
+**Et** « Enregistrer » stocke les créneaux dans `weekly_unavailability` (minutes entières, jours ISO) et met à jour le résumé de la ligne (« Indisponible : mar. 9 h–12 h », « + N » au-delà de deux plages)
 
 **Étant donné** l'usage au clavier
 **Quand** je parcours la grille
-**Alors** les flèches déplacent la cellule active, `Espace` coche, `Maj`+flèches étend la sélection, et chaque cellule est annoncée sous la forme « Mardi 9 h–9 h 30, disponible » (UX-DR36)
+**Alors** les flèches déplacent la cellule active, `Espace` coche, `Maj`+flèches étend la sélection, et chaque cellule est annoncée sous la forme « Mardi 9 h–9 h 30, indisponible » (UX-DR36)
 
 ### Story 2.6 : Charger et corriger les jours fériés
 
@@ -561,6 +565,41 @@ afin de ne jamais planifier une séance un jour de fermeture.
 **Alors** un bandeau Attention affiche « Source indisponible (dernière consultation : …). La saisie manuelle reste possible. », et la saisie manuelle reste active
 **Et** les adaptateurs sont testés avec des réponses enregistrées, sans appel réseau en CI
 
+### Story 2.7 : Saisir les congés et les absences d'un professeur
+
+En tant que Responsable planning,
+je veux noter à l'avance les congés et les absences ponctuelles d'un professeur, à n'importe quelles dates,
+afin que l'outil ne lui attribue aucune séance à ces moments-là, quel que soit le mois.
+
+**Acceptance Criteria:**
+
+**Étant donné** la ligne de Sophie dans Établissement › Professeurs
+**Quand** je clique sur « Absences »
+**Alors** un `Sheet` affiche ses absences (à venir d'abord, passées repliées) et un bouton « + Absence » (UX-DR13, UX-DR21)
+**Et** il n'existe aucun champ motif, et rien ne distingue un congé d'une indisponibilité ponctuelle (NFR10)
+
+**Étant donné** « + Absence » et le choix « Un jour »
+**Quand** je choisis le mercredi 10 mars sans rien changer d'autre
+**Alors** l'absence couvre la journée entière (`0` → `1440`) et s'affiche « mer. 10 mars · journée » (FR7)
+**Et** si je décoche « Journée entière », je saisis une heure de début et une heure de fin (« mer. 10 mars · 9 h–12 h »)
+
+**Étant donné** le choix « Une période » du 3 au 14 mars
+**Quand** je valide sans rien changer d'autre
+**Alors** l'absence couvre les journées entières du 3 au 14 mars (« 3–14 mars »)
+**Et** si je décoche « Journée entière » sur le 3 mars, l'outil me demande l'heure de départ (« Part à 13:00 ») ; sur le 14 mars, l'heure de retour (« Revient à 13:00 ») ; l'absence est stockée `(2027-03-03, 780) → (2027-03-14, 780)` (AD-10)
+
+**Étant donné** une période qui commence en mars et finit en avril
+**Quand** je l'enregistre
+**Alors** elle est acceptée et stockée une seule fois dans `absence`, rattachée au professeur et non au mois (AD-18)
+
+**Étant donné** une fin qui ne suit pas le début (même jour, ou retour avant le départ)
+**Quand** je valide
+**Alors** l'absence est refusée avec un code (`ABSENCE_INVALIDE`) et l'erreur sous le champ concerné
+
+**Étant donné** une absence
+**Quand** je clique sur sa puce
+**Alors** je peux la modifier ou la supprimer ; la suppression demande confirmation (`AlertDialog`) et un Toast « Annuler » permet la restauration exacte
+
 ## Epic 3 : Préparer un mois
 
 Le Responsable planning crée un mois autonome, y place ses sessions et ses groupes, ajuste les professeurs du mois et leurs absences, puis règle le rattrapage des jours fériés. À la fin de l'epic, le mois est prêt à être généré.
@@ -585,7 +624,7 @@ afin de disposer d'un mois de planification autonome, indépendant de février.
 
 **Étant donné** la validation du dialogue
 **Quand** le mois est créé
-**Alors** le cas d'usage copie dans les tables du mois, en une seule transaction : les professeurs actifs (présence, niveaux autorisés et préférés, volume, disponibilités), le seuil, les jours fériés effectifs des dates du mois et, pour chaque session, les horaires de son type de cours (AD-18)
+**Alors** le cas d'usage copie dans les tables du mois, en une seule transaction : les professeurs actifs (présence, niveaux autorisés et préférés, volume, indisponibilités récurrentes), le seuil, les jours fériés effectifs des dates du mois et, pour chaque session, les horaires de son type de cours (AD-18) ; les absences ne sont pas copiées
 **Et** les professeurs archivés ne sont pas copiés ; une session qui sortirait du mois est refusée (`SESSION_HORS_MOIS`)
 
 **Étant donné** une année dont les jours fériés n'ont jamais été chargés
@@ -635,24 +674,24 @@ afin de composer les groupes du mois sans rien taper.
 ### Story 3.3 : Ajuster les professeurs pour le mois
 
 En tant que Responsable planning,
-je veux ajuster le volume et les disponibilités d'un professeur pour ce mois seulement,
+je veux ajuster le volume et les indisponibilités récurrentes d'un professeur pour ce mois seulement,
 afin de tenir compte d'un changement ponctuel sans toucher à ses valeurs habituelles.
 
 **Acceptance Criteria:**
 
 **Étant donné** l'onglet Professeurs du mois (UX-DR20)
 **Quand** je l'ouvre
-**Alors** il affiche une ligne par professeur copié : interrupteur « Ce mois-ci », volume du mois, résumé des disponibilités du mois avec le bouton « Disponibilités », heures disponibles et absences
-**Et** les valeurs viennent des tables du mois (`month_teacher`, `month_availability`), pas de l'établissement (AD-18)
+**Alors** il affiche une ligne par professeur copié : interrupteur « Ce mois-ci », volume du mois, résumé des indisponibilités du mois avec le bouton « Indisponibilités », heures disponibles et absences
+**Et** les valeurs viennent des tables du mois (`month_teacher`, `month_unavailability`), pas de l'établissement (AD-18)
 
 **Étant donné** le volume de Karim, 32 h habituellement
 **Quand** je le passe à 24 h
 **Alors** la cellule affiche « 24 h » avec la marque « modifié pour ce mois » et le lien « Habituel : 32 h · Reprendre l'habituel »
 **Et** « Reprendre l'habituel » recopie la valeur actuelle de l'établissement pour cette ligne seulement
 
-**Étant donné** le bouton « Disponibilités » d'une ligne
+**Étant donné** le bouton « Indisponibilités » d'une ligne
 **Quand** j'enregistre la grille (même composant que la story 2.5)
-**Alors** seules les disponibilités du mois changent, sauf si je coche « Enregistrer aussi comme disponibilités habituelles », décochée par défaut
+**Alors** seules les indisponibilités du mois changent, sauf si je coche « Enregistrer aussi comme indisponibilités habituelles », décochée par défaut
 
 **Étant donné** l'interrupteur « Ce mois-ci » désactivé
 **Quand** je l'enregistre
@@ -660,30 +699,29 @@ afin de tenir compte d'un changement ponctuel sans toucher à ses valeurs habitu
 
 **Étant donné** la colonne Heures disponibles
 **Quand** elle est calculée par le serveur
-**Alors** elle donne les heures disponibles sur le mois, jours fériés et absences déduits
+**Alors** elle donne les heures du mois où le professeur pourrait enseigner : les créneaux des types de cours des sessions du mois, moins ses indisponibilités récurrentes, les jours fériés et ses absences
 **Et** si elles sont inférieures au volume du mois, la ligne passe en Attention (« 32 h disponibles pour 40 h prévues ») et l'onglet aussi, sans bloquer la génération
 
-### Story 3.4 : Saisir les absences du mois
+### Story 3.4 : Voir et ajouter les absences dans le mois
 
 En tant que Responsable planning,
-je veux noter qu'un professeur est absent un jour ou une plage horaire,
-afin que l'outil ne lui attribue aucune séance à ce moment-là.
+je veux voir dans le mois les absences de chaque professeur et pouvoir en ajouter sans quitter le mois,
+afin que l'outil ne lui attribue aucune séance à ces moments-là.
 
 **Acceptance Criteria:**
 
 **Étant donné** la ligne de Sophie dans Professeurs du mois
-**Quand** je clique sur « + Absence »
-**Alors** un `Popover` propose une date ou une plage de dates dans le mois, et le choix entre journée entière et plage horaire (FR7, UX-DR21)
-**Et** il n'existe aucun champ motif (NFR10)
+**Quand** des absences saisies sur sa fiche recoupent le mois
+**Alors** elles s'affichent en puces, entières dans la puce (« 28 févr. – 3 mars ») et limitées aux dates du mois pour le calcul (AD-18)
+
+**Étant donné** « + Absence » sur la ligne
+**Quand** je l'utilise
+**Alors** le même formulaire que la story 2.7 s'ouvre en `Popover` (« Un jour » ou « Une période », journée entière par défaut, heures aux bornes), avec des dates non limitées au mois (FR7, UX-DR21)
+**Et** l'absence est enregistrée sur la fiche du professeur (table `absence`) et apparaît aussi dans Établissement › Professeurs
 
 **Étant donné** une absence enregistrée le mercredi 10 mars, journée entière
 **Quand** le `Popover` se ferme
 **Alors** la ligne affiche la puce « mer. 10 mars · journée », et les heures disponibles de Sophie diminuent en conséquence
-**Et** l'absence est stockée dans `absence`, rattachée au professeur du mois
-
-**Étant donné** une absence hors du mois, ou une plage horaire dont la fin précède le début
-**Quand** je valide
-**Alors** elle est refusée avec un code
 
 **Étant donné** une absence
 **Quand** je clique sur sa puce
@@ -873,7 +911,7 @@ afin de ne jamais diffuser un planning périmé.
 **Acceptance Criteria:**
 
 **Étant donné** un mois généré
-**Quand** j'enregistre une modification qui touche le mois (disponibilité, absence, groupe, session, jour férié, seuil)
+**Quand** j'enregistre une modification qui touche le mois (indisponibilité, absence saisie dans le mois ou sur la fiche du professeur et qui recoupe le mois, groupe, session, jour férié, seuil)
 **Alors** la vérification automatique se relance à la lecture suivante du statut (AD-5)
 **Et** à 0 violation, le statut « Généré · conforme » est conservé, et le bandeau passe en variante Attention : « Des données ont changé depuis la génération (1 groupe ajouté). 0 violation. Relancer la génération pour optimiser. »
 
@@ -1170,9 +1208,10 @@ afin d'absorber l'imprévu sans refaire tout le planning.
 
 **Acceptance Criteria:**
 
-**Étant donné** un mois généré et une absence de Sophie sur deux jours saisie dans Professeurs du mois
+**Étant donné** un mois généré et une absence de Sophie sur deux jours saisie dans Professeurs du mois ou sur sa fiche (Établissement › Professeurs)
 **Quand** l'absence touche des séances affectées
 **Alors** aucune séance n'est désaffectée ; le vérificateur signale la violation C-2, et un bandeau affiche « 4 séances touchées. Proposer des remplaçants. » (FR7, AD-6, UX-DR21)
+**Et** si l'absence est saisie dans le `Sheet` Absences de l'établissement, ce `Sheet` affiche « Mars 2027 : 4 séances touchées. Proposer des remplaçants. », dont le lien ouvre le Planning de ce mois avec le panneau Remplacement
 
 **Étant donné** le lien du bandeau
 **Quand** je clique dessus

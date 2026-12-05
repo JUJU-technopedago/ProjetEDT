@@ -102,7 +102,7 @@ flowchart LR
     - **Fin d'une génération réussie :** dans une seule transaction, elle remplace toutes les lignes **non verrouillées** du mois.
     - **Action manuelle validée :** une modification, un remplacement ou une restauration passe par un cas d'usage qui vérifie, écrit, et **verrouille** la ligne. Le déverrouillage est aussi une action manuelle.
     - **Suppression d'une entité référencée** (groupe, salle, séance disparue) : son cas d'usage supprime explicitement les affectations concernées dans la même transaction. Il n'y a pas de cascade silencieuse.
-  - **Absence :** une absence saisie après la génération ne désaffecte jamais. Le vérificateur signale la violation C-2, et la SPA propose les remplaçants (FR-19).
+  - **Absence :** une absence saisie après la génération, sur la fiche du professeur ou dans le mois, ne désaffecte jamais. Le vérificateur signale la violation C-2, et la SPA propose les remplaçants (FR-19).
   - **Une génération à la fois :** le serveur tourne avec **un seul worker uvicorn**. Un index unique partiel sur `generation_run(establishment_id)` (statuts `en_attente` et `en_cours`) garantit une seule génération à la fois par établissement. Les runs de tous les établissements passent par une file unique : un seul processus solveur tourne à la fois sur l'installation, les autres restent `en_attente` (la SPA affiche « En file d'attente »). Pendant une génération, toute écriture sur ce mois est refusée (`GENERATION_EN_COURS`).
 
 ### AD-7 — Le solveur tourne à part, sur une photographie figée [ADOPTED]
@@ -148,6 +148,7 @@ flowchart LR
 - **Binds:** all
 - **Prevents:** des conversions de fuseau, des heures en chaînes de caractères et des arrondis entre solveur, base et interface.
 - **Rule :** tout est exprimé en **heure locale de l'établissement, sans fuseau** et sans conversion. Les dates sont des `date` ISO `AAAA-MM-JJ`. Les heures de la journée et les durées sont des **minutes entières** (`540` = 9 h), dans la base, l'API, le domaine et le solveur. Les jours de la semaine sont des entiers ISO (1 = lundi). Seuls les horodatages techniques sont en UTC ISO 8601.
+  - **Absence :** un intervalle semi-ouvert `[start_date start_minute, end_date end_minute)` ; une journée entière va de `0` à `1440`. Exemple : « du 3 au 14 mars, départ le 3 à 13 h » = `(2027-03-03, 780) → (2027-03-14, 1440)`. Une fin qui ne suit pas le début est refusée (`ABSENCE_INVALIDE`, avec `field`).
 
 ### AD-11 — Séances calculées, clé stable
 
@@ -237,12 +238,13 @@ flowchart LR
 - **Prevents:** un mois passé ou exporté modifié par un changement de l'établissement, ou un vérificateur et un solveur qui lisent des valeurs différentes.
 - **Rule :**
   - **Création du mois :** le cas d'usage qui crée un mois **copie** dans des tables du mois :
-    - les **professeurs du mois** : présence dans le mois, niveaux autorisés et préférés, volume horaire, disponibilités ;
+    - les **professeurs du mois** : présence dans le mois, niveaux autorisés et préférés, volume horaire, indisponibilités récurrentes (`month_unavailability`) ;
     - le **seuil** de dépassement ;
     - les **jours fériés effectifs** des dates du mois ;
     - pour chaque session, les **horaires du type de cours** (jours, heures, volume, durée).
   - **Lecture :** le vérificateur, le solveur, la charge et l'empreinte ne lisent **que** ces tables.
   - **Établissement :** une modification de l'établissement ne touche jamais un mois existant. « Reprendre l'habituel » est une action explicite, ligne par ligne.
+  - **Absences (exception) :** elles ne sont **pas copiées**. Ce sont des faits datés rattachés au professeur (`absence.teacher_id`), saisis à n'importe quelles dates. Le mois lit celles qui recoupent ses dates : vérificateur, solveur, charge, heures disponibles et empreinte ; la photographie du solveur (AD-7) les fige au lancement. Ajouter une absence change donc l'empreinte d'un mois déjà généré, ce qui déclenche FR-19 et l'avertissement de données modifiées.
   - **Professeurs archivés :** ils ne sont pas copiés dans les nouveaux mois. Archiver un professeur ne modifie aucun mois existant.
   - **Bornes :** une session et ses rattrapages restent dans le mois (`SESSION_HORS_MOIS`).
   - **Reprise du mois précédent :** elle copie les groupes (nom, niveau, type de cours), jamais leurs affectations.
@@ -264,14 +266,14 @@ flowchart LR
 | Concern | Convention |
 | --- | --- |
 | Langue du code | Identifiants, fichiers, tables et routes en anglais, selon le glossaire. Textes destinés à l'utilisateur uniquement via le catalogue (AD-9). |
-| Glossaire FR → code | Établissement `establishment` · Salle `room` · Niveau `level` (`A1`…`C2`) · Type de cours `course_type` · Session `session` · Mois de planification `planning_month` (`AAAA-MM`) · Professeur du mois `month_teacher` · Groupe `group` (table `class_group`) · Séance `lesson` · Professeur `teacher` · Niveaux autorisés / préférés `allowed_levels` / `preferred_levels` · Disponibilité `availability` · Absence `absence` · Volume horaire prévu `planned_minutes` · Seuil de dépassement `overtime_threshold_pct` · Jour férié `holiday` · Affectation `lesson_assignment` / `group_room_assignment` · Verrou `locked` · Rattrapage `makeup` (`end_of_session` / `extension`) · Diagnostic `diagnosis` · Génération `generation_run` · Export `export_record` |
+| Glossaire FR → code | Établissement `establishment` · Salle `room` · Niveau `level` (`A1`…`C2`) · Type de cours `course_type` · Session `session` · Mois de planification `planning_month` (`AAAA-MM`) · Professeur du mois `month_teacher` · Groupe `group` (table `class_group`) · Séance `lesson` · Professeur `teacher` · Niveaux autorisés / préférés `allowed_levels` / `preferred_levels` · Indisponibilité récurrente `weekly_unavailability` · Absence `absence` · Volume horaire prévu `planned_minutes` · Seuil de dépassement `overtime_threshold_pct` · Jour férié `holiday` · Affectation `lesson_assignment` / `group_room_assignment` · Verrou `locked` · Rattrapage `makeup` (`end_of_session` / `extension`) · Diagnostic `diagnosis` · Génération `generation_run` · Export `export_record` |
 | Identifiants | Entier auto-incrémenté par table. Une séance n'a pas d'identifiant : elle a une clé naturelle (AD-11). |
 | JSON de l'API | `snake_case` de bout en bout, sans conversion dans la SPA. Listes renvoyées nues, sans pagination (volume V1). |
 | Erreurs | HTTP 4xx, corps `{"code": "...", "params": {...}, "details": [{code, params}, ...]}`. `422` pour une règle métier refusée, `409` pour un conflit (génération en cours), `401` pour une session expirée. |
 | Routes | `/api/<ressources-au-pluriel>` en REST. Les actions métier sont des sous-ressources en verbe : `POST /api/planning-months/<id>/generate`, `.../cancel`, `.../exports`. |
 | Journalisation | Format JSON sur stdout, une ligne par événement. Aucun nom de professeur dans les journaux, seulement des identifiants (RGPD). |
 | Configuration | Variables `EDT_*`, lues une seule fois dans `server/src/edt/config.py`. |
-| Données personnelles | Professeur : nom, niveaux, disponibilités, volume, absences (dates et plages seulement). Pas de motif d'absence ni de coordonnées. |
+| Données personnelles | Professeur : nom, niveaux, indisponibilités récurrentes, volume, absences (dates et heures seulement). Pas de motif d'absence ni de coordonnées. |
 | Tests et CI | Serveur : pytest, avec des tests par contrainte du vérificateur, un jeu de référence (15 professeurs, 20 groupes) qui vérifie la génération en moins de 2 min et l'optimum prouvé, et un contrôle de l'affichage et des exports en moins de 5 s. SPA : oxlint et `tsc`. La CI exécute aussi import-linter (AD-2), la dérive du contrat (AD-3), le registre des codes (AD-9) et la restauration (AD-14). |
 
 ## Stack
@@ -344,11 +346,11 @@ erDiagram
   ESTABLISHMENT ||--o{ ROOM : a
   ESTABLISHMENT ||--o{ COURSE_TYPE : a
   ESTABLISHMENT ||--o{ TEACHER : a
-  TEACHER ||--o{ AVAILABILITY : "habituelle"
+  TEACHER ||--o{ WEEKLY_UNAVAILABILITY : "habituelle"
+  TEACHER ||--o{ ABSENCE : a
   PLANNING_MONTH ||--o{ MONTH_TEACHER : copie
   TEACHER ||--o{ MONTH_TEACHER : "est copié en"
-  MONTH_TEACHER ||--o{ MONTH_AVAILABILITY : a
-  MONTH_TEACHER ||--o{ ABSENCE : a
+  MONTH_TEACHER ||--o{ MONTH_UNAVAILABILITY : a
   PLANNING_MONTH ||--o{ MONTH_HOLIDAY : copie
   PLANNING_MONTH ||--o{ SESSION : regroupe
   COURSE_TYPE ||--o{ SESSION : "horaires figés dans"
@@ -368,9 +370,9 @@ erDiagram
 
 | Capability / Area | Lives in | Governed by |
 | --- | --- | --- |
-| FR-1, FR-2, FR-4, FR-5, FR-6 (établissement, valeurs habituelles) | `application` + `features/establishment` | AD-9, AD-10, AD-14, AD-18 |
+| FR-1, FR-2, FR-4, FR-5, FR-6, FR-7 saisie (établissement, valeurs habituelles, absences) | `application` + `features/establishment` | AD-9, AD-10, AD-14, AD-18 |
 | FR-3 (jours fériés) | `adapters/holidays` | AD-12 |
-| FR-7, FR-8, FR-9 (mois, sessions, groupes, professeurs du mois) | `application/months` | AD-6, AD-18 |
+| FR-7 lecture, FR-8, FR-9 (mois, sessions, groupes, professeurs du mois) | `application/months` | AD-6, AD-18 |
 | FR-10, FR-17, FR-18 (séances, rattrapage) | `domain/lessons` | AD-10, AD-11 |
 | FR-11, FR-13, FR-22 (génération) | `application/generate` + `adapters/solver` | AD-6, AD-7, AD-8 |
 | FR-12, FR-14 (contraintes, vérification) | `domain/verifier` | AD-4, AD-5 |

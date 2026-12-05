@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 19:03
-last_updated: 12-05-2026 15:42
+last_updated: 12-05-2026 15:51
 project: emploi du temps
 project_key: NOKEY
 tracking_system: file-system
@@ -49,15 +49,16 @@ development_status:
   2-2-gérer-les-salles: done
   2-3-gérer-les-types-de-cours-et-leurs-horaires: done
   2-4-gérer-les-professeurs-et-leurs-niveaux: backlog
-  2-5-saisir-les-disponibilités-habituelles-sur-une-grille: backlog
+  2-5-saisir-les-indisponibilités-récurrentes-sur-une-grille: backlog
   2-6-charger-et-corriger-les-jours-fériés: backlog
+  2-7-saisir-les-congés-et-les-absences-d-un-professeur: backlog
   epic-2-retrospective: optional
 
   epic-3: backlog
   3-1-créer-un-mois-et-ses-sessions: backlog
   3-2-composer-les-groupes-avec-des-noms-automatiques: backlog
   3-3-ajuster-les-professeurs-pour-le-mois: backlog
-  3-4-saisir-les-absences-du-mois: backlog
+  3-4-voir-et-ajouter-les-absences-dans-le-mois: backlog
   3-5-calculer-les-séances-et-voir-celles-qu-un-férié-retire: backlog
   3-6-choisir-le-mode-de-rattrapage: backlog
   epic-3-retrospective: optional
