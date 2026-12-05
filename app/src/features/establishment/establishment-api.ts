@@ -4,7 +4,7 @@ import type { components } from '@/api/schema'
 import { toastSaveFailed } from '@/components/toasts'
 import { establishmentsQueryKey } from '@/features/establishments/establishments'
 import { t } from '@/i18n'
-import { formatCountry } from '@/lib/format'
+import { formatCountry, formatDuration } from '@/lib/format'
 import { isSaveFailure } from '@/query-client'
 
 export type Settings = components['schemas']['SettingsResponse']
@@ -145,11 +145,22 @@ export function refusal(error: unknown): { code: string; params: Record<string, 
   return { code: error.body.code, params }
 }
 
-/** Texte d'un code du catalogue ; un paramètre `country_code` est rendu par le nom du pays. */
+/** Durée `…_minutes` mise en forme, ou `undefined` s'il n'en est pas une. */
+function formatMinutesParam(key: string, value: unknown): string | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return undefined
+  return key.endsWith('_minutes') ? formatDuration(value) : undefined
+}
+
+/**
+ * Texte d'un code du catalogue. Paramètres mis en forme par leur nom : `country_code` →
+ * nom du pays, `…_minutes` → durée (« 60 h »).
+ */
 export function codeText(code: string, params: Record<string, unknown> = {}): string {
   const values: Record<string, string | number> = {}
   for (const [key, value] of Object.entries(params)) {
+    const minutes = formatMinutesParam(key, value)
     if (key === 'country_code' && typeof value === 'string') values[key] = formatCountry(value)
+    else if (minutes !== undefined) values[key] = minutes
     else if (typeof value === 'string' || typeof value === 'number') values[key] = value
   }
   return t(`codes.${code}`, values)

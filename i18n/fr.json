@@ -28,7 +28,6 @@
           "jours-feries": "Jours fériés"
         },
         "empty": {
-          "types-de-cours": "Aucun type de cours pour l'instant.",
           "professeurs": "Aucun professeur pour l'instant.",
           "jours-feries": "Aucun jour férié chargé pour l'instant."
         },
@@ -74,6 +73,33 @@
           "created": "Salle {name} ajoutée.",
           "renamed": "Salle {previous} renommée en {name}.",
           "deleted": "Salle {name} supprimée."
+        },
+        "courseTypes": {
+          "caption": "Types de cours de l'établissement",
+          "name": "Nom",
+          "weekdays": "Jours",
+          "start": "Début",
+          "end": "Fin",
+          "sessionWeeks": "Durée de session",
+          "sessionWeeksLabel": "Durée de session (semaines)",
+          "weeksSuffix": "semaines",
+          "planned": "Volume par groupe",
+          "plannedLabel": "Volume par groupe (heures)",
+          "hoursSuffix": "h",
+          "coherence": "Cohérence",
+          "add": "Ajouter un type de cours",
+          "emptyText": "Aucun type de cours.",
+          "emptyAdd": "Ajouter un type de cours.",
+          "loading": "Chargement des types de cours…",
+          "unavailable": "Types de cours indisponibles. Réessayer plus tard.",
+          "delete": "Supprimer {name}",
+          "confirmTitle": "Supprimer le type de cours {name} ?",
+          "confirmBody": "Le type de cours disparaît de la liste. « Annuler » reste possible pendant 10 secondes.",
+          "confirmAction": "Supprimer",
+          "confirmCancel": "Garder le type de cours",
+          "created": "Type de cours {name} ajouté.",
+          "updated": "Type de cours {name} modifié.",
+          "deleted": "Type de cours {name} supprimé."
         },
         "zones": {
           "metropole": "Métropole",
@@ -131,7 +157,10 @@
     },
     "format": {
       "time": "{hour} h",
-      "timeWithMinutes": "{hour} h {minute}"
+      "timeWithMinutes": "{hour} h {minute}",
+      "duration": "{hours} h",
+      "durationWithMinutes": "{hours} h {minute}",
+      "durationMinutes": "{minutes} min"
     },
     "auth": {
       "loginTitle": "Connexion",
@@ -175,6 +204,16 @@
     "NOM_SALLE_DEJA_UTILISE": "Une salle porte déjà ce nom.",
     "ANNULATION_IMPOSSIBLE": "Annulation impossible : les données ont changé entre-temps.",
     "ONGLET_SALLES_FAIT": "{count, plural, one {# salle} other {# salles}}",
+    "NOM_TYPE_COURS_INVALIDE": "Le nom du type de cours doit compter entre 1 et {max_length} caractères.",
+    "NOM_TYPE_COURS_DEJA_UTILISE": "Un type de cours porte déjà ce nom.",
+    "JOURS_COURS_VIDE": "Choisir au moins un jour.",
+    "JOURS_COURS_INVALIDE": "Choisir des jours du lundi au samedi.",
+    "HORAIRE_COURS_INVALIDE": "Saisir une heure de début, puis une heure de fin qui la suit.",
+    "DUREE_SESSION_INVALIDE": "La durée de session doit être un nombre entier de semaines entre {min_weeks} et {max_weeks}.",
+    "VOLUME_COURS_INVALIDE": "Le volume par groupe doit être compris entre {min_minutes} et {max_minutes}.",
+    "COHERENCE_OK": "✓ {planned_minutes} possibles",
+    "VOLUME_INCOHERENT": "{planned_minutes} prévues, horaires : {possible_minutes}",
+    "ONGLET_TYPES_COURS_FAIT": "{count, plural, one {# type de cours} other {# types de cours}}",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

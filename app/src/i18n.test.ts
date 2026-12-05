@@ -24,6 +24,8 @@ describe('t()', () => {
   it('pluriel : forme choisie selon le nombre', () => {
     expect(t('codes.ONGLET_SALLES_FAIT', { count: 1 })).toBe('1 salle')
     expect(t('codes.ONGLET_SALLES_FAIT', { count: 4 })).toBe('4 salles')
+    expect(t('codes.ONGLET_TYPES_COURS_FAIT', { count: 1 })).toBe('1 type de cours')
+    expect(t('codes.ONGLET_TYPES_COURS_FAIT', { count: 2 })).toBe('2 types de cours')
     // Sans nombre, le texte reste tel quel.
     expect(t('codes.ONGLET_SALLES_FAIT')).toBe('{count, plural, one {# salle} other {# salles}}')
   })

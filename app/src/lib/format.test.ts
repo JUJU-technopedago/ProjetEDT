@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCountry, formatDate, formatMonth, formatTime } from './format'
+import { formatCountry, formatDate, formatDuration, formatMonth, formatTime, formatWeekday } from './format'
 
 describe('formatDate', () => {
   it('date ISO → jour de la semaine, jour, mois', () => {
@@ -53,5 +53,36 @@ describe('formatCountry', () => {
 
   it('code invalide : rendu tel quel', () => {
     expect(formatCountry('?')).toBe('?')
+  })
+})
+
+describe('formatDuration', () => {
+  it('minutes → heures (« 60 h », « 55 h 30 », « 45 min »)', () => {
+    expect(formatDuration(3600)).toBe('60 h')
+    expect(formatDuration(3330)).toBe('55 h 30')
+    expect(formatDuration(65)).toBe('1 h 05')
+    expect(formatDuration(45)).toBe('45 min')
+  })
+
+  it.each([-1, 1.5])('refuse %j', (value) => {
+    expect(() => formatDuration(value)).toThrow(RangeError)
+  })
+})
+
+describe('formatWeekday', () => {
+  it('jour ISO → nom (« lundi ») ou initiale (« L »)', () => {
+    expect([1, 2, 3, 4, 5, 6].map((day) => formatWeekday(day))).toEqual([
+      'lundi',
+      'mardi',
+      'mercredi',
+      'jeudi',
+      'vendredi',
+      'samedi',
+    ])
+    expect([1, 2, 3, 4, 5, 6].map((day) => formatWeekday(day, 'narrow')).join(' ')).toBe('L M M J V S')
+  })
+
+  it.each([0, 8])('refuse %j', (value) => {
+    expect(() => formatWeekday(value)).toThrow(RangeError)
   })
 })

@@ -143,8 +143,10 @@ class TabStatus:
     summary_params: dict[str, Any]
 
 
-def tab_statuses(settings: EstablishmentSettings, *, room_count: int) -> list[TabStatus]:
-    """État des cinq onglets. Les contenus des stories 2.3 à 2.6 sont encore « à faire »."""
+def tab_statuses(
+    settings: EstablishmentSettings, *, room_count: int, course_type_count: int
+) -> list[TabStatus]:
+    """État des cinq onglets. Les contenus des stories 2.4 à 2.6 sont encore « à faire »."""
     if is_configured(settings):
         first = TabStatus(
             TAB_SETTINGS,
@@ -156,7 +158,13 @@ def tab_statuses(settings: EstablishmentSettings, *, room_count: int) -> list[Ta
         first = TabStatus(TAB_SETTINGS, STATE_TODO, Code.ONGLET_A_FAIRE, {})
     statuses = [first]
     for tab in TABS[1:]:
-        if tab == TAB_ROOMS and room_count > 0:
+        if tab == TAB_COURSE_TYPES and course_type_count > 0:
+            statuses.append(
+                TabStatus(
+                    tab, STATE_DONE, Code.ONGLET_TYPES_COURS_FAIT, {"count": course_type_count}
+                )
+            )
+        elif tab == TAB_ROOMS and room_count > 0:
             statuses.append(
                 TabStatus(tab, STATE_DONE, Code.ONGLET_SALLES_FAIT, {"count": room_count})
             )

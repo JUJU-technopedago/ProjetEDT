@@ -135,3 +135,43 @@ class RoomRow(Base):
     name_key: Mapped[str] = mapped_column(String(160))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime())
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+# --- Types de cours (story 2.3) ---------------------------------------------------------
+
+
+class CourseTypeRow(Base):
+    """Type de cours ; ``name_key`` (casse et accents ignorés) est unique dans
+    l'établissement. ``weekdays`` : jours ISO triés, séparés par des virgules (``"1,2,5"``).
+
+    ``AUTOINCREMENT`` : un id n'est jamais réattribué, « Annuler » une suppression recrée
+    le type avec le même id.
+    """
+
+    __tablename__ = "course_type"
+    __table_args__ = (
+        UniqueConstraint("establishment_id", "name_key"),
+        CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),
+        CheckConstraint("length(weekdays) > 0", name="weekdays_not_empty"),
+        CheckConstraint(
+            "start_minute >= 0 AND end_minute <= 1440 AND end_minute > start_minute",
+            name="hours_range",
+        ),
+        CheckConstraint("session_weeks BETWEEN 1 AND 52", name="session_weeks_range"),
+        CheckConstraint("planned_minutes BETWEEN 1 AND 60000", name="planned_minutes_range"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(40))
+    name_key: Mapped[str] = mapped_column(String(160))
+    weekdays: Mapped[str] = mapped_column(String(11))
+    start_minute: Mapped[int] = mapped_column(Integer)
+    end_minute: Mapped[int] = mapped_column(Integer)
+    session_weeks: Mapped[int] = mapped_column(Integer)
+    planned_minutes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime())

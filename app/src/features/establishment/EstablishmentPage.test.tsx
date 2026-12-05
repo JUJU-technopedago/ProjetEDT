@@ -48,6 +48,7 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     puts: [] as unknown[],
     uploads: [] as { type: string | null; size: number }[],
     rooms: [] as { id: number; name: string }[],
+    courseTypes: [] as unknown[],
     /** État imposé de certains onglets (par nom). */
     tabOverrides: {} as Record<string, unknown>,
   }
@@ -63,6 +64,7 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     'GET /api/establishments': () => json(200, state.revoked ? others : [lyon(), ...others]),
     'GET /api/countries': () => json(200, COUNTRIES),
     'GET /api/establishments/1/rooms': () => json(200, state.rooms),
+    'GET /api/establishments/1/course-types': () => json(200, state.courseTypes),
     'GET /api/establishments/1/settings': () => (state.revoked ? gone() : json(200, state.settings)),
     'GET /api/establishments/1/tabs': () =>
       state.revoked
@@ -205,6 +207,36 @@ describe('onglets', () => {
 
     expect(await screen.findByRole('tab', { name: 'Salles, terminé, 3 salles' })).toBeTruthy()
     expect(await screen.findByRole('textbox', { name: 'Nom, Salle 10' })).toBeTruthy()
+  })
+
+  it('?onglet=types-de-cours ouvre Types de cours : état vide, « à faire »', async () => {
+    fakeServer({ configured: true })
+    renderApp('/e/1/etablissement?onglet=types-de-cours')
+
+    expect(await screen.findByText('Aucun type de cours.')).toBeTruthy()
+    const tab = await screen.findByRole('tab', { name: 'Types de cours, à faire' })
+    expect(tab.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('types de cours enregistrés : onglet « terminé » avec leur nombre, tableau', async () => {
+    const server = fakeServer({ configured: true })
+    server.tabOverrides = {
+      'types-de-cours': {
+        tab: 'types-de-cours',
+        state: 'done',
+        summary: { code: 'ONGLET_TYPES_COURS_FAIT', params: { count: 2 } },
+      },
+    }
+    const coherence = { code: 'COHERENCE_OK', params: { planned_minutes: 3600 } }
+    const schedule = { weekdays: [1, 2, 3, 4, 5], start_minute: 540, end_minute: 720, session_weeks: 4 }
+    server.courseTypes = [
+      { id: 1, name: 'Intensif matin', ...schedule, planned_minutes: 3600, coherence },
+      { id: 2, name: 'Intensif soir', ...schedule, planned_minutes: 3600, coherence },
+    ]
+    renderApp('/e/1/etablissement?onglet=types-de-cours')
+
+    expect(await screen.findByRole('tab', { name: 'Types de cours, terminé, 2 types de cours' })).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: 'Nom, Intensif soir' })).toBeTruthy()
   })
 
   it('?onglet inconnu : Réglages', async () => {

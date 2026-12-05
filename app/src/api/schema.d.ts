@@ -106,6 +106,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/establishments/{establishment_id}/course-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Course Types */
+        get: operations["list_course_types"];
+        put?: never;
+        /** Create Course Type */
+        post: operations["create_course_type"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/establishments/{establishment_id}/course-types/coherence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Coherence
+         * @description Cohérence volume/horaires d'une ligne en cours de saisie ; rien n'est enregistré.
+         */
+        post: operations["check_course_type_coherence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/establishments/{establishment_id}/course-types/{course_type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace Course Type */
+        put: operations["replace_course_type"];
+        post?: never;
+        /** Delete Course Type */
+        delete: operations["delete_course_type"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/establishments/{establishment_id}/course-types/{course_type_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Course Type */
+        post: operations["restore_course_type"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/establishments/{establishment_id}/logo": {
         parameters: {
             query?: never;
@@ -235,6 +308,19 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * CoherenceResponse
+         * @description Cohérence du volume avec les horaires : ``COHERENCE_OK {planned_minutes}`` ou
+         *     l'avertissement ``VOLUME_INCOHERENT {planned_minutes, possible_minutes}``.
+         */
+        CoherenceResponse: {
+            /** Code */
+            code: string;
+            /** Params */
+            params: {
+                [key: string]: number;
+            };
+        };
+        /**
          * CountryResponse
          * @description Pays pris en charge ; ``holiday_zones`` non vide pour la France seulement.
          */
@@ -243,6 +329,86 @@ export interface components {
             code: string;
             /** Holiday Zones */
             holiday_zones: string[];
+        };
+        /**
+         * CourseTypeDraft
+         * @description Ligne en cours de saisie (champs éventuellement absents ou invalides).
+         */
+        CourseTypeDraft: {
+            /** End Minute */
+            end_minute?: number | null;
+            /** Planned Minutes */
+            planned_minutes?: number | null;
+            /** Session Weeks */
+            session_weeks?: number | null;
+            /** Start Minute */
+            start_minute?: number | null;
+            /** Weekdays */
+            weekdays?: number[] | null;
+        };
+        /**
+         * CourseTypeRequest
+         * @description Type de cours saisi ; toutes les règles sont vérifiées par le serveur.
+         */
+        CourseTypeRequest: {
+            /** End Minute */
+            end_minute: number | null;
+            /** Name */
+            name: string;
+            /** Planned Minutes */
+            planned_minutes: number | null;
+            /** Session Weeks */
+            session_weeks: number | null;
+            /** Start Minute */
+            start_minute: number | null;
+            /** Weekdays */
+            weekdays: number[] | null;
+        };
+        /**
+         * CourseTypeResponse
+         * @description Type de cours de l'établissement, avec sa cohérence volume/horaires.
+         */
+        CourseTypeResponse: {
+            coherence: components["schemas"]["CoherenceResponse"];
+            /** End Minute */
+            end_minute: number;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Planned Minutes */
+            planned_minutes: number;
+            /** Session Weeks */
+            session_weeks: number;
+            /** Start Minute */
+            start_minute: number;
+            /** Weekdays */
+            weekdays: number[];
+        };
+        /**
+         * CourseTypeState
+         * @description État complet d'un type de cours pour « Annuler ».
+         */
+        CourseTypeState: {
+            /** End Minute */
+            end_minute: number;
+            /** Name */
+            name: string;
+            /** Planned Minutes */
+            planned_minutes: number;
+            /** Session Weeks */
+            session_weeks: number;
+            /** Start Minute */
+            start_minute: number;
+            /** Weekdays */
+            weekdays: number[];
+        };
+        /**
+         * DraftCoherenceResponse
+         * @description Cohérence du brouillon ; ``null`` s'il est incomplet ou invalide.
+         */
+        DraftCoherenceResponse: {
+            coherence: components["schemas"]["CoherenceResponse"] | null;
         };
         /**
          * ErrorResponse
@@ -289,6 +455,18 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /**
+         * RestoreCourseTypeRequest
+         * @description « Annuler » : si le type de cours est exactement dans l'état ``expected``, rétablir
+         *     ``previous``.
+         *
+         *     ``null`` = type absent : ``previous`` nul le supprime, ``expected`` nul le recrée avec
+         *     le même id. Sinon ``422 ANNULATION_IMPOSSIBLE``.
+         */
+        RestoreCourseTypeRequest: {
+            expected: components["schemas"]["CourseTypeState"] | null;
+            previous: components["schemas"]["CourseTypeState"] | null;
         };
         /**
          * RestoreRequest
@@ -734,6 +912,369 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EstablishmentResponse"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_course_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseTypeResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_course_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseTypeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_course_type_coherence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseTypeDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftCoherenceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replace_course_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_type_id: number;
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseTypeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_course_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_type_id: number;
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_course_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_type_id: number;
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreCourseTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

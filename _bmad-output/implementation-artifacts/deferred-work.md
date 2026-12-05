@@ -44,3 +44,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-2-gerer-les-salles.md`
   summary: Tester en concurrence le verrou d'écriture `_lock_for_write` des salles (rename et restore simultanés sur la même salle).
   evidence: Non vérifié (medium si vrai) : tous les tests de `test_rooms.py` sont séquentiels ; supprimer `_lock_for_write` dans `restore` laisse la suite verte. À trancher par un test à deux fils synchronisés par `threading.Barrier`, sur le modèle de `test_auth_service.py`.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-3-gerer-les-types-de-cours-et-leurs-horaires.md`
+  summary: Stabiliser le test SPA `establishments.test.tsx` « un seul établissement : entrée directe, marque à son nom », qui échoue environ une fois sur quatre.
+  evidence: `expect(window.localStorage.getItem(LAST_KEY)).toBe('1')` (ligne 28) lit `localStorage` avant l'écriture faite après la navigation ; reproduit le 2026-12-05 sur la suite complète (1 échec sur 4 exécutions). Correctif probable : envelopper l'assertion dans `waitFor`.

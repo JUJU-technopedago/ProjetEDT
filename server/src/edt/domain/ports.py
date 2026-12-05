@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
 
 
@@ -183,6 +184,84 @@ class RoomRepository(Protocol):
 
         Lève :class:`RoomNotFoundError` si l'id appartient à un autre établissement ou n'a
         jamais été attribué, :class:`RestoreConflictError` sinon en cas de refus.
+        """
+        ...
+
+
+# --- Types de cours (story 2.3) ----------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class CourseType:
+    """Type de cours d'un établissement : horaires fixes, durée de session, volume."""
+
+    id: int
+    name: str
+    weekdays: tuple[int, ...]
+    start_minute: int
+    end_minute: int
+    session_weeks: int
+    planned_minutes: int
+
+    def fields(self) -> CourseTypeFields:
+        return CourseTypeFields(
+            name=self.name,
+            weekdays=self.weekdays,
+            start_minute=self.start_minute,
+            end_minute=self.end_minute,
+            session_weeks=self.session_weeks,
+            planned_minutes=self.planned_minutes,
+        )
+
+
+class CourseTypeNotFoundError(Exception):
+    """Type de cours inconnu, ou d'un autre établissement (même refus)."""
+
+
+class CourseTypeRepository(Protocol):
+    """Chaque méthode ne voit que les types de cours de ``establishment_id``. Les noms
+    passés sont déjà nettoyés, avec leur clé d'unicité ``name_key``."""
+
+    def list(self, establishment_id: int) -> list[CourseType]: ...
+
+    def count(self, establishment_id: int) -> int: ...
+
+    def add(
+        self, establishment_id: int, fields: CourseTypeFields, name_key: str, now: datetime
+    ) -> CourseType:
+        """Lève :class:`NameTakenError`."""
+        ...
+
+    def replace(
+        self,
+        establishment_id: int,
+        course_type_id: int,
+        fields: CourseTypeFields,
+        name_key: str,
+        now: datetime,
+    ) -> CourseType:
+        """Remplace tous les champs ; lève :class:`CourseTypeNotFoundError` ou
+        :class:`NameTakenError`."""
+        ...
+
+    def delete(self, establishment_id: int, course_type_id: int) -> CourseType:
+        """Renvoie le type supprimé ; lève :class:`CourseTypeNotFoundError`."""
+        ...
+
+    def restore(
+        self,
+        establishment_id: int,
+        course_type_id: int,
+        expected: CourseTypeFields | None,
+        previous: tuple[CourseTypeFields, str] | None,
+        now: datetime,
+    ) -> None:
+        """Compare-and-set en une transaction sur l'état complet : si le type vaut
+        ``expected`` (ou n'existe pas, pour ``None``), rétablit ``previous`` (``(champs,
+        clé)``) : remplacé, supprimé (``None``) ou recréé avec le même id.
+
+        Lève :class:`CourseTypeNotFoundError` si l'id appartient à un autre établissement
+        ou n'a jamais été attribué, :class:`RestoreConflictError` sinon en cas de refus.
         """
         ...
 

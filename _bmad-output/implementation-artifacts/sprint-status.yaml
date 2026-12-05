@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 19:03
-last_updated: 12-05-2026 14:22
+last_updated: 12-05-2026 15:36
 project: emploi du temps
 project_key: NOKEY
 tracking_system: file-system
@@ -47,7 +47,7 @@ development_status:
   epic-2: in-progress
   2-1-régler-l-établissement: done
   2-2-gérer-les-salles: done
-  2-3-gérer-les-types-de-cours-et-leurs-horaires: backlog
+  2-3-gérer-les-types-de-cours-et-leurs-horaires: review
   2-4-gérer-les-professeurs-et-leurs-niveaux: backlog
   2-5-saisir-les-disponibilités-habituelles-sur-une-grille: backlog
   2-6-charger-et-corriger-les-jours-fériés: backlog

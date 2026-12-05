@@ -23,6 +23,7 @@ from edt.adapters.db.engine import (
 )
 from edt.adapters.db.repositories import (
     SqlAccountRepository,
+    SqlCourseTypeRepository,
     SqlEstablishmentRepository,
     SqlRoomRepository,
     SqlSessionRepository,
@@ -30,12 +31,13 @@ from edt.adapters.db.repositories import (
 from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.application.auth import AuthService, SystemClock
+from edt.application.course_types import CourseTypeService
 from edt.application.establishments import EstablishmentService
 from edt.application.rooms import RoomService
 from edt.config import Settings, get_settings
 from edt.domain.codes import Code
 from edt.logging_config import configure_logging
-from edt.web import auth, establishment_settings, establishments, rooms
+from edt.web import auth, course_types, establishment_settings, establishments, rooms
 from edt.web.access_log import AccessLogMiddleware
 from edt.web.errors import ApiError, ErrorResponse, error_response
 from edt.web.security import SecurityMiddleware
@@ -75,6 +77,7 @@ router.include_router(establishments.router)
 router.include_router(establishment_settings.router)
 router.include_router(establishment_settings.countries_router)
 router.include_router(rooms.router)
+router.include_router(course_types.router)
 
 
 async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
@@ -127,6 +130,7 @@ def _lifespan(settings: Settings):  # noqa: ANN202
         accounts = SqlAccountRepository(session_factory)
         clock = SystemClock()
         room_repository = SqlRoomRepository(session_factory)
+        course_type_repository = SqlCourseTypeRepository(session_factory)
         application.state.auth_service = AuthService(
             accounts=accounts,
             sessions=SqlSessionRepository(session_factory),
@@ -140,8 +144,12 @@ def _lifespan(settings: Settings):  # noqa: ANN202
             clock=clock,
             logos=LogoImageConverter(),
             rooms=room_repository,
+            course_types=course_type_repository,
         )
         application.state.room_service = RoomService(rooms=room_repository, clock=clock)
+        application.state.course_type_service = CourseTypeService(
+            course_types=course_type_repository, clock=clock
+        )
         try:
             yield
         finally:

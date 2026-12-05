@@ -1,5 +1,5 @@
 import { Trash2Icon } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ApiRequestError, isApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
@@ -7,17 +7,129 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { t } from '@/i18n'
+import { formatWeekday } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { codeText, refusal } from './establishment-api'
 
 /** Valeurs saisies d'une ligne, par colonne (texte brut, jamais validé ici). */
 export type Draft = Record<string, string>
 
-/** Colonne éditable ; 2.2 n'a que des cellules texte, d'autres genres viendront avec 2.3–2.4. */
-export type EditableColumn<D extends Draft> = {
+/**
+ * Colonne saisie. Genres de cellule (valeur du brouillon toujours en texte) :
+ * - `text` : champ texte ;
+ * - `days` : six boutons bascule lundi–samedi, valeur « 1,2,5 » (jours ISO triés) ;
+ * - `time` : `input type="time"`, valeur « 09:00 » ;
+ * - `number` : champ numérique (décimales acceptées), suivi de `suffix` (« semaines »).
+ */
+export type EditableFieldColumn<D extends Draft> = {
   key: keyof D & string
   header: string
-  kind: 'text'
+  kind: 'text' | 'days' | 'time' | 'number'
+  /** Nom accessible de la colonne s'il diffère de l'en-tête (unité, par exemple). */
+  label?: string
+  suffix?: string
   className?: string
+}
+
+/** Colonne en lecture seule, calculée depuis la ligne enregistrée et sa saisie en cours. */
+export type EditableDisplayColumn<R, D extends Draft> = {
+  key: string
+  header: string
+  kind: 'display'
+  className?: string
+  render: (cell: { row: R | undefined; draft: D; dirty: boolean }) => ReactNode
+}
+
+export type EditableColumn<D extends Draft, R = unknown> = EditableFieldColumn<D> | EditableDisplayColumn<R, D>
+
+const isField = <D extends Draft, R>(column: EditableColumn<D, R>): column is EditableFieldColumn<D> =>
+  column.kind !== 'display'
+
+/** Jours ISO proposés : lundi (1) à samedi (6). */
+const WEEKDAYS = [1, 2, 3, 4, 5, 6] as const
+
+const parseDays = (value: string) => new Set(value.split(',').filter(Boolean).map(Number))
+
+function toggleDay(value: string, day: number): string {
+  const days = parseDays(value)
+  if (days.has(day)) days.delete(day)
+  else days.add(day)
+  return [...days].sort((a, b) => a - b).join(',')
+}
+
+/**
+ * Cellule Jours : une barre d'outils (`role="toolbar"`) à un seul arrêt de tabulation ; flèches gauche/droite d'un jour
+ * à l'autre, `Espace` bascule le jour, `Entrée` et `Échap` gardent leur rôle de ligne.
+ */
+function DaysCell({
+  value,
+  label,
+  invalid,
+  describedBy,
+  onChange,
+  onKeyDown,
+  register,
+}: {
+  value: string
+  label: string
+  invalid: boolean
+  describedBy: string | undefined
+  onChange: (value: string) => void
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
+  register: (element: HTMLElement | null) => void
+}) {
+  const [active, setActive] = useState(0)
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  const selected = parseDays(value)
+
+  function handleKeyDown(index: number, event: KeyboardEvent<HTMLButtonElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (step === 0) {
+      onKeyDown(event)
+      return
+    }
+    event.preventDefault()
+    const next = (index + step + WEEKDAYS.length) % WEEKDAYS.length
+    setActive(next)
+    buttons.current[next]?.focus()
+  }
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={describedBy}
+      className="flex gap-1"
+    >
+      {WEEKDAYS.map((day, index) => {
+        const pressed = selected.has(day)
+        return (
+          <button
+            key={day}
+            type="button"
+            ref={(element) => {
+              buttons.current[index] = element
+              if (index === active) register(element)
+            }}
+            tabIndex={index === active ? 0 : -1}
+            aria-pressed={pressed}
+            aria-label={formatWeekday(day)}
+            onClick={() => onChange(toggleDay(value, day))}
+            onFocus={() => setActive(index)}
+            onKeyDown={(event) => handleKeyDown(index, event)}
+            className={cn(
+              'size-7 rounded-md border text-xs font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
+              pressed ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-accent',
+              invalid && 'border-destructive',
+            )}
+          >
+            <span aria-hidden="true">{formatWeekday(day, 'narrow')}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 type RowKey = number | 'new'
@@ -55,10 +167,10 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
   emptyAddLabel,
 }: {
   rows: readonly R[]
-  columns: readonly EditableColumn<D>[]
+  columns: readonly EditableColumn<D, R>[]
   toDraft: (row: R) => D
   emptyDraft: D
-  /** Colonne visée par chaque code de refus ; sinon la première. */
+  /** Colonne visée par chaque code de refus (si le refus ne porte pas `params.field`) ; sinon la première. */
   fieldOfCode?: Record<string, keyof D & string>
   /** Crée la ligne ; rejette avec `ApiRequestError` en cas d'échec. */
   onCreate: (draft: D) => Promise<R>
@@ -87,7 +199,7 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
   const [errors, setErrors] = useState<Partial<Record<RowKey, CellError>>>({})
   const [savedKey, setSavedKey] = useState<RowKey | null>(null)
   const saving = useRef(new Set<RowKey>())
-  const inputs = useRef(new Map<string, HTMLInputElement>())
+  const inputs = useRef(new Map<string, HTMLElement>())
   // Cellule à focaliser dès qu'elle existe (ligne neuve rendue au prochain affichage).
   const pendingFocus = useRef<string | null>(null)
 
@@ -116,16 +228,17 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
     else pendingFocus.current = ref
   }
 
-  const firstField = columns[0].key
+  const fields = columns.filter(isField)
+  const firstField = fields[0].key
   const rowOf = (key: RowKey) => (typeof key === 'number' ? byId.get(key) : undefined)
   const savedDraft = (key: RowKey) => {
     const row = rowOf(key)
     return row ? toDraft(row) : emptyDraft
   }
   const draftOf = (key: RowKey) => drafts[key] ?? savedDraft(key)
-  const sameDraft = (a: D, b: D) => columns.every((column) => a[column.key] === b[column.key])
+  const sameDraft = (a: D, b: D) => fields.every((column) => a[column.key] === b[column.key])
   const isDirty = (key: RowKey) => drafts[key] !== undefined && !sameDraft(drafts[key], savedDraft(key))
-  const neverFilled = (draft: D) => columns.every((column) => draft[column.key] === '')
+  const neverFilled = (draft: D) => fields.every((column) => draft[column.key] === '')
 
   function forget<T>(record: Partial<Record<RowKey, T>>, key: RowKey) {
     const next = { ...record }
@@ -144,13 +257,18 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
     if (key === NEW) setNewRow(false)
   }
 
-  /** Reste saisi après `sent` : la suite du texte envoyé, ou toute la saisie si elle a changé. */
+  /**
+   * Reste saisi après `sent` : la suite du texte envoyé, ou toute la saisie si elle a changé
+   * (cellules non texte : la valeur si elle a changé, sinon rien).
+   */
   function leftover(current: D, sent: D): D {
     const next = { ...current }
-    for (const column of columns) {
+    for (const column of fields) {
       const value = current[column.key]
       const before = sent[column.key]
-      next[column.key] = (value.startsWith(before) ? value.slice(before.length) : value) as D[keyof D & string]
+      const rest =
+        column.kind === 'text' ? (value.startsWith(before) ? value.slice(before.length) : value) : value === before ? '' : value
+      next[column.key] = rest as D[keyof D & string]
     }
     return next
   }
@@ -191,7 +309,8 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
     } catch (error) {
       const failure = refusal(error)
       if (failure) {
-        const field = fieldOfCode[failure.code] ?? firstField
+        const named = fields.find((column) => column.key === failure.params.field)?.key
+        const field = named ?? fieldOfCode[failure.code] ?? firstField
         setErrors((current) => ({ ...current, [key]: { field, text: codeText(failure.code, failure.params) } }))
         if (focusOnRefusal) requestFocus(key, field)
       } else if (error instanceof ApiRequestError && isApiError(error.body) && error.status === 404) {
@@ -211,7 +330,7 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
     if (savedKey === key) setSavedKey(null)
   }
 
-  function handleKeyDown(key: RowKey, event: KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(key: RowKey, event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape') {
       event.preventDefault()
       cancel(key)
@@ -253,24 +372,58 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
     return (
       <TableRow key={key} onBlur={(event) => handleRowBlur(key, event)} data-row={key}>
         {columns.map((column) => {
+          if (!isField(column)) {
+            return (
+              <TableCell key={column.key} className={column.className}>
+                {column.render({ row, draft, dirty: isDirty(key) })}
+              </TableCell>
+            )
+          }
           const invalid = error?.field === column.key
           const errorId = `${id}-${key}-${column.key}-error`
+          const ref = `${key}:${column.key}`
+          const register = (element: HTMLElement | null) => {
+            if (element) inputs.current.set(ref, element)
+            else inputs.current.delete(ref)
+          }
+          const cellLabel = t('app.editableTable.cellLabel', { column: column.label ?? column.header, row: label })
           return (
             <TableCell key={column.key} className={column.className}>
-              <Input
-                ref={(element) => {
-                  const ref = `${key}:${column.key}`
-                  if (element) inputs.current.set(ref, element)
-                  else inputs.current.delete(ref)
-                }}
-                value={draft[column.key]}
-                onChange={(event) => update(key, column.key, event.target.value)}
-                onKeyDown={(event) => handleKeyDown(key, event)}
-                aria-label={t('app.editableTable.cellLabel', { column: column.header, row: label })}
-                aria-invalid={invalid ? true : undefined}
-                aria-describedby={invalid ? errorId : undefined}
-                className="h-8 border-transparent bg-transparent shadow-none hover:border-input focus-visible:bg-background"
-              />
+              {column.kind === 'days' ? (
+                <DaysCell
+                  value={draft[column.key]}
+                  label={cellLabel}
+                  invalid={invalid}
+                  describedBy={invalid ? errorId : undefined}
+                  onChange={(value) => update(key, column.key, value)}
+                  onKeyDown={(event) => handleKeyDown(key, event)}
+                  register={register}
+                />
+              ) : (
+                <div className="flex items-center gap-1">
+                  <Input
+                    ref={register}
+                    type={column.kind === 'time' ? 'time' : 'text'}
+                    inputMode={column.kind === 'number' ? 'decimal' : undefined}
+                    value={draft[column.key]}
+                    onChange={(event) => update(key, column.key, event.target.value)}
+                    onKeyDown={(event) => handleKeyDown(key, event)}
+                    aria-label={cellLabel}
+                    aria-invalid={invalid ? true : undefined}
+                    aria-describedby={invalid ? errorId : undefined}
+                    className={cn(
+                      'h-8 border-transparent bg-transparent shadow-none hover:border-input focus-visible:bg-background',
+                      column.kind === 'number' && 'w-20 text-right',
+                      column.kind === 'time' && 'w-28',
+                    )}
+                  />
+                  {column.suffix && (
+                    <span aria-hidden="true" className="typo-label text-muted-foreground">
+                      {column.suffix}
+                    </span>
+                  )}
+                </div>
+              )}
               {invalid && (
                 <p id={errorId} role="alert" className="mt-1 typo-label whitespace-normal text-destructive">
                   {error.text}

@@ -20,6 +20,7 @@ from edt.domain.establishment import (
 from edt.domain.ports import (
     AccountRepository,
     Clock,
+    CourseTypeRepository,
     Establishment,
     EstablishmentMembers,
     EstablishmentRepository,
@@ -63,8 +64,10 @@ class EstablishmentService:
         clock: Clock,
         logos: LogoConverter,
         rooms: RoomRepository,
+        course_types: CourseTypeRepository,
     ) -> None:
         self._rooms = rooms
+        self._course_types = course_types
         self._accounts = accounts
         self._establishments = establishments
         self._clock = clock
@@ -178,5 +181,7 @@ class EstablishmentService:
     def tabs(self, establishment: Establishment) -> list[TabStatus]:
         """État et résumé des cinq onglets de la page Établissement."""
         return tab_statuses(
-            self.settings_of(establishment), room_count=self._rooms.count(establishment.id)
+            self.settings_of(establishment),
+            room_count=self._rooms.count(establishment.id),
+            course_type_count=self._course_types.count(establishment.id),
         )

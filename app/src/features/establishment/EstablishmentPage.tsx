@@ -4,6 +4,7 @@ import { findEstablishment, useEstablishments } from '@/features/establishments/
 import { EmptyState } from '@/features/shell/EmptyState'
 import { PageTitle } from '@/features/shell/PageTitle'
 import { t } from '@/i18n'
+import { CourseTypesPanel } from './CourseTypesPanel'
 import { type TabName, codeText, useCountries, useSettings, useTabs } from './establishment-api'
 import { LogoField } from './LogoField'
 import { RoomsPanel } from './RoomsPanel'
@@ -21,9 +22,8 @@ const TAB_LABELS: Record<TabName, string> = {
   'jours-feries': 'app.pages.establishment.tabs.jours-feries',
 }
 
-/** État vide rédigé des onglets dont le contenu arrive avec les stories 2.3 à 2.6. */
-const EMPTY_TEXTS: Record<Exclude<TabName, 'reglages' | 'salles'>, string> = {
-  'types-de-cours': 'app.pages.establishment.empty.types-de-cours',
+/** État vide rédigé des onglets dont le contenu arrive avec les stories 2.4 à 2.6. */
+const EMPTY_TEXTS: Record<Exclude<TabName, 'reglages' | 'types-de-cours' | 'salles'>, string> = {
   professeurs: 'app.pages.establishment.empty.professeurs',
   'jours-feries': 'app.pages.establishment.empty.jours-feries',
 }
@@ -110,6 +110,10 @@ export function EstablishmentPage() {
       >
         <TabsContent value="reglages">
           <SettingsPanel establishmentId={establishmentId} />
+        </TabsContent>
+        <TabsContent value="types-de-cours">
+          {/* Remonté à chaque établissement : l'ordre et la saisie repartent du serveur. */}
+          <CourseTypesPanel key={establishmentId} establishmentId={establishmentId} />
         </TabsContent>
         <TabsContent value="salles">
           {/* Remonté à chaque établissement : l'ordre et la saisie repartent du serveur. */}

@@ -68,6 +68,33 @@ export function formatTime(minutes: number): string {
     : t('app.format.timeWithMinutes', { hour, minute: minuteFormat.format(minute) })
 }
 
+const durationHourFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
+
+/** Durée en minutes → « 60 h », « 55 h 30 », « 45 min » (volumes horaires). */
+export function formatDuration(minutes: number): string {
+  if (!Number.isInteger(minutes) || minutes < 0) {
+    throw new RangeError(`Minutes entières positives attendues : ${minutes}`)
+  }
+  if (minutes < 60) return t('app.format.durationMinutes', { minutes })
+  const hours = durationHourFormat.format(Math.floor(minutes / 60))
+  const minute = minutes % 60
+  return minute === 0
+    ? t('app.format.duration', { hours })
+    : t('app.format.durationWithMinutes', { hours, minute: minuteFormat.format(minute) })
+}
+
+// 1er janvier 2024 : un lundi (jour ISO 1).
+const weekdayFormats = {
+  long: new Intl.DateTimeFormat(LOCALE, { weekday: 'long', timeZone: 'UTC' }),
+  narrow: new Intl.DateTimeFormat(LOCALE, { weekday: 'narrow', timeZone: 'UTC' }),
+}
+
+/** Jour ISO (1 = lundi … 7 = dimanche) → « lundi » (`long`) ou « L » (`narrow`). */
+export function formatWeekday(isoDay: number, style: keyof typeof weekdayFormats = 'long'): string {
+  if (!Number.isInteger(isoDay) || isoDay < 1 || isoDay > 7) throw new RangeError(`Jour ISO attendu : ${isoDay}`)
+  return weekdayFormats[style].format(new Date(Date.UTC(2024, 0, isoDay)))
+}
+
 const regionNames = new Intl.DisplayNames([LOCALE], { type: 'region', fallback: 'code' })
 
 /** Code pays ISO 3166-1 alpha-2 → nom en français : `FR` → « France ». */

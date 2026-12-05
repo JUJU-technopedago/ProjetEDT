@@ -1,5 +1,5 @@
 """Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository``,
-``EstablishmentRepository`` et ``RoomRepository``."""
+``EstablishmentRepository``, ``RoomRepository`` et ``CourseTypeRepository``."""
 
 from __future__ import annotations
 
@@ -13,13 +13,17 @@ from edt.adapters.db.models import (
     AccountEstablishmentRow,
     AccountRow,
     AuthSessionRow,
+    CourseTypeRow,
     EstablishmentRow,
     RoomRow,
 )
+from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
 from edt.domain.ports import (
     Account,
     AuthSession,
+    CourseType,
+    CourseTypeNotFoundError,
     Establishment,
     EstablishmentMembers,
     NameTakenError,
@@ -396,3 +400,164 @@ class SqlRoomRepository:
                     row.name, row.name_key, row.updated_at = previous[0], previous[1], now
         except IntegrityError:
             raise RestoreConflictError(room_id) from None
+
+
+# --- Types de cours (story 2.3) ---------------------------------------------------------
+
+
+def _weekdays_text(weekdays: tuple[int, ...]) -> str:
+    return ",".join(str(day) for day in weekdays)
+
+
+def _course_type(row: CourseTypeRow) -> CourseType:
+    return CourseType(
+        id=row.id,
+        name=row.name,
+        weekdays=tuple(int(day) for day in row.weekdays.split(",")),
+        start_minute=row.start_minute,
+        end_minute=row.end_minute,
+        session_weeks=row.session_weeks,
+        planned_minutes=row.planned_minutes,
+    )
+
+
+def _write_fields(row: CourseTypeRow, fields: CourseTypeFields, name_key: str) -> None:
+    row.name = fields.name
+    row.name_key = name_key
+    row.weekdays = _weekdays_text(fields.weekdays)
+    row.start_minute = fields.start_minute
+    row.end_minute = fields.end_minute
+    row.session_weeks = fields.session_weeks
+    row.planned_minutes = fields.planned_minutes
+
+
+class SqlCourseTypeRepository:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sf = session_factory
+
+    def list(self, establishment_id: int) -> list[CourseType]:
+        with self._sf() as s:
+            rows = s.scalars(
+                select(CourseTypeRow).where(CourseTypeRow.establishment_id == establishment_id)
+            ).all()
+            return [_course_type(row) for row in rows]
+
+    def count(self, establishment_id: int) -> int:
+        with self._sf() as s:
+            return s.scalar(
+                select(func.count())
+                .select_from(CourseTypeRow)
+                .where(CourseTypeRow.establishment_id == establishment_id)
+            ) or 0
+
+    @staticmethod
+    def _name_taken(
+        s: Session, establishment_id: int, name_key: str, except_id: int | None = None
+    ) -> bool:
+        query = select(CourseTypeRow.id).where(
+            CourseTypeRow.establishment_id == establishment_id,
+            CourseTypeRow.name_key == name_key,
+        )
+        if except_id is not None:
+            query = query.where(CourseTypeRow.id != except_id)
+        return s.scalar(query.limit(1)) is not None
+
+    @staticmethod
+    def _own(s: Session, establishment_id: int, course_type_id: int) -> CourseTypeRow | None:
+        row = s.get(CourseTypeRow, course_type_id)
+        return row if row is not None and row.establishment_id == establishment_id else None
+
+    def add(
+        self, establishment_id: int, fields: CourseTypeFields, name_key: str, now: datetime
+    ) -> CourseType:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                if self._name_taken(s, establishment_id, name_key):
+                    raise NameTakenError(fields.name)
+                row = CourseTypeRow(establishment_id=establishment_id, created_at=now)
+                _write_fields(row, fields, name_key)
+                row.updated_at = now
+                s.add(row)
+                s.flush()
+                return _course_type(row)
+        except IntegrityError:
+            raise NameTakenError(fields.name) from None
+
+    def replace(
+        self,
+        establishment_id: int,
+        course_type_id: int,
+        fields: CourseTypeFields,
+        name_key: str,
+        now: datetime,
+    ) -> CourseType:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                row = self._own(s, establishment_id, course_type_id)
+                if row is None:
+                    raise CourseTypeNotFoundError(course_type_id)
+                if self._name_taken(s, establishment_id, name_key, except_id=course_type_id):
+                    raise NameTakenError(fields.name)
+                if _course_type(row).fields() != fields:
+                    _write_fields(row, fields, name_key)
+                    row.updated_at = now
+                s.flush()
+                return _course_type(row)
+        except IntegrityError:
+            raise NameTakenError(fields.name) from None
+
+    def delete(self, establishment_id: int, course_type_id: int) -> CourseType:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            row = self._own(s, establishment_id, course_type_id)
+            if row is None:
+                raise CourseTypeNotFoundError(course_type_id)
+            course_type = _course_type(row)
+            s.delete(row)
+            return course_type
+
+    def restore(
+        self,
+        establishment_id: int,
+        course_type_id: int,
+        expected: CourseTypeFields | None,
+        previous: tuple[CourseTypeFields, str] | None,
+        now: datetime,
+    ) -> None:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                row = s.get(CourseTypeRow, course_type_id)
+                if row is not None and row.establishment_id != establishment_id:
+                    raise CourseTypeNotFoundError(course_type_id)
+                if row is None and expected is None:
+                    # Seul un id déjà attribué (type supprimé) peut être recréé.
+                    last = s.scalar(
+                        text("SELECT seq FROM sqlite_sequence WHERE name = 'course_type'")
+                    )
+                    if last is None or course_type_id < 1 or course_type_id > last:
+                        raise CourseTypeNotFoundError(course_type_id)
+                current = None if row is None else _course_type(row).fields()
+                if current != expected or (expected is None and previous is None):
+                    raise RestoreConflictError(course_type_id)
+                if previous is not None and self._name_taken(
+                    s, establishment_id, previous[1], except_id=course_type_id
+                ):
+                    raise RestoreConflictError(course_type_id)
+                if row is None:
+                    assert previous is not None
+                    row = CourseTypeRow(
+                        id=course_type_id, establishment_id=establishment_id, created_at=now
+                    )
+                    _write_fields(row, *previous)
+                    row.updated_at = now
+                    s.add(row)
+                elif previous is None:
+                    s.delete(row)
+                else:
+                    _write_fields(row, *previous)
+                    row.updated_at = now
+        except IntegrityError:
+            raise RestoreConflictError(course_type_id) from None

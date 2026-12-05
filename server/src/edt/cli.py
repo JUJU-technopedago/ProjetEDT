@@ -30,6 +30,7 @@ from edt.adapters.db.engine import (
 )
 from edt.adapters.db.repositories import (
     SqlAccountRepository,
+    SqlCourseTypeRepository,
     SqlEstablishmentRepository,
     SqlRoomRepository,
     SqlSessionRepository,
@@ -159,6 +160,7 @@ def _establishment_service() -> Iterator[EstablishmentService]:
             clock=SystemClock(),
             logos=LogoImageConverter(),
             rooms=SqlRoomRepository(session_factory),
+            course_types=SqlCourseTypeRepository(session_factory),
         )
     finally:
         engine.dispose()
