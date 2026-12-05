@@ -25,7 +25,8 @@ describe('résolution de /', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Mois de planification' })).toBeTruthy()
     expect(location()).toBe('/e/1/mois')
     expect(screen.getByRole('link', { name: 'Alliance de Lyon' })).toBeTruthy()
-    expect(window.localStorage.getItem(LAST_KEY)).toBe('1')
+    // Mémorisé par un effet d'`EstablishmentScope`, après le rendu.
+    await waitFor(() => expect(window.localStorage.getItem(LAST_KEY)).toBe('1'))
   })
 
   it('plusieurs : le dernier mémorisé', async () => {
