@@ -21,6 +21,17 @@ describe('t()', () => {
     )
   })
 
+  it('pluriel : forme choisie selon le nombre', () => {
+    expect(t('codes.ONGLET_SALLES_FAIT', { count: 1 })).toBe('1 salle')
+    expect(t('codes.ONGLET_SALLES_FAIT', { count: 4 })).toBe('4 salles')
+    // Sans nombre, le texte reste tel quel.
+    expect(t('codes.ONGLET_SALLES_FAIT')).toBe('{count, plural, one {# salle} other {# salles}}')
+  })
+
+  it('valeur de paramètre jamais réinterprétée', () => {
+    expect(t('app.pages.establishment.rooms.deleted', { name: '{name}' })).toBe('Salle {name} supprimée.')
+  })
+
   it('paramètre absent : conservé tel quel', () => {
     expect(t('app.auth.signedInAs')).toBe('Connecté en tant que {username}')
     expect(t('app.auth.signedInAs', { autre: 'x' })).toBe('Connecté en tant que {username}')

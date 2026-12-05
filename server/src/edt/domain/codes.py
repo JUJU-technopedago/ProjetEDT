@@ -39,6 +39,13 @@ class Code(StrEnum):
     ONGLET_A_FAIRE = "ONGLET_A_FAIRE"
     ONGLET_REGLAGES_FAIT = "ONGLET_REGLAGES_FAIT"
 
+    # Story 2.2 : salles de l'établissement.
+    NOM_SALLE_INVALIDE = "NOM_SALLE_INVALIDE"
+    NOM_SALLE_DEJA_UTILISE = "NOM_SALLE_DEJA_UTILISE"
+    # « Annuler » refusé : l'état a changé entre-temps (générique, réutilisé par 2.3–2.5).
+    ANNULATION_IMPOSSIBLE = "ANNULATION_IMPOSSIBLE"
+    ONGLET_SALLES_FAIT = "ONGLET_SALLES_FAIT"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

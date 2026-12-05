@@ -31,6 +31,7 @@ from edt.adapters.db.engine import (
 from edt.adapters.db.repositories import (
     SqlAccountRepository,
     SqlEstablishmentRepository,
+    SqlRoomRepository,
     SqlSessionRepository,
 )
 from edt.adapters.db.snapshot import SqliteBackupDatabase
@@ -157,6 +158,7 @@ def _establishment_service() -> Iterator[EstablishmentService]:
             establishments=SqlEstablishmentRepository(session_factory),
             clock=SystemClock(),
             logos=LogoImageConverter(),
+            rooms=SqlRoomRepository(session_factory),
         )
     finally:
         engine.dispose()

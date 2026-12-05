@@ -40,3 +40,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-6-acceder-a-un-ou-plusieurs-etablissements.md`
   summary: Gestion partagée de `404 ETABLISSEMENT_INTROUVABLE` dans la SPA (invalider la liste des établissements et revenir à `/`) dès les premières routes métier (story 2.1).
   evidence: La liste est en cache 60 s (`staleTime`) ; un accès retiré pendant la session garde la coquille de l'établissement, et les futures routes `/api/establishments/{id}/…` répondront 404 sans traitement commun. **Traité en story 2.1** (gestionnaire commun dans `api/client.ts`).
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-2-gerer-les-salles.md`
+  summary: Tester en concurrence le verrou d'écriture `_lock_for_write` des salles (rename et restore simultanés sur la même salle).
+  evidence: Non vérifié (medium si vrai) : tous les tests de `test_rooms.py` sont séquentiels ; supprimer `_lock_for_write` dans `restore` laisse la suite verte. À trancher par un test à deux fils synchronisés par `threading.Barrier`, sur le modèle de `test_auth_service.py`.

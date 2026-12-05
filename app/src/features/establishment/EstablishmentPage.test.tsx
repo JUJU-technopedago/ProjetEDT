@@ -47,6 +47,9 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     refuse: null as { code: string; params?: Record<string, unknown> } | null,
     puts: [] as unknown[],
     uploads: [] as { type: string | null; size: number }[],
+    rooms: [] as { id: number; name: string }[],
+    /** État imposé de certains onglets (par nom). */
+    tabOverrides: {} as Record<string, unknown>,
   }
   const lyon = () => ({
     ...LYON,
@@ -59,6 +62,7 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     'GET /api/auth/session': () => json(200, SESSION),
     'GET /api/establishments': () => json(200, state.revoked ? others : [lyon(), ...others]),
     'GET /api/countries': () => json(200, COUNTRIES),
+    'GET /api/establishments/1/rooms': () => json(200, state.rooms),
     'GET /api/establishments/1/settings': () => (state.revoked ? gone() : json(200, state.settings)),
     'GET /api/establishments/1/tabs': () =>
       state.revoked
@@ -74,7 +78,9 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
                   },
                 }
               : { tab: 'reglages', state: 'todo', summary: { code: 'ONGLET_A_FAIRE', params: {} } },
-            ...TABS.map((tab) => ({ tab, state: 'todo', summary: { code: 'ONGLET_A_FAIRE', params: {} } })),
+            ...TABS.map(
+              (tab) => state.tabOverrides[tab] ?? { tab, state: 'todo', summary: { code: 'ONGLET_A_FAIRE', params: {} } },
+            ),
           ]),
     'PUT /api/establishments/1/logo': (request) => {
       state.uploads.push({ type: request.headers.get('content-type'), size: 0 })
@@ -181,8 +187,24 @@ describe('onglets', () => {
       'Professeurs',
       'Jours fériés',
     ])
-    expect(screen.getByText("Aucune salle pour l'instant.")).toBeTruthy()
+    expect(await screen.findByText('Aucune salle.')).toBeTruthy()
     expect(await screen.findByRole('tab', { name: 'Réglages, terminé, Alliance de Lyon · France' })).toBeTruthy()
+  })
+
+  it('salles enregistrées : onglet « terminé » avec leur nombre, tableau des salles', async () => {
+    const server = fakeServer({ configured: true })
+    server.tabOverrides = {
+      salles: { tab: 'salles', state: 'done', summary: { code: 'ONGLET_SALLES_FAIT', params: { count: 3 } } },
+    }
+    server.rooms = [
+      { id: 1, name: 'Salle 1' },
+      { id: 2, name: 'Salle 2' },
+      { id: 3, name: 'Salle 10' },
+    ]
+    renderApp('/e/1/etablissement?onglet=salles')
+
+    expect(await screen.findByRole('tab', { name: 'Salles, terminé, 3 salles' })).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: 'Nom, Salle 10' })).toBeTruthy()
   })
 
   it('?onglet inconnu : Réglages', async () => {

@@ -166,14 +166,14 @@ def test_sauvegarde_envoie_un_objet_chiffre_avec_son_empreinte(
     assert main(["backup", "run"]) == 0
 
     [(key, (data, metadata))] = backup_env.objects.items()
-    assert key.startswith("edt/edt-") and key.endswith("-0003.sqlite.age")
+    assert key.startswith("edt/edt-") and key.endswith("-0004.sqlite.age")
     assert data.startswith(b"age-encryption.org/v1")
     assert b"hash-origine" not in data
     clair = tmp_path / "clair.sqlite"
     (tmp_path / "chiffre.age").write_bytes(data)
     AgeDecryptor(keys[0]).decrypt(tmp_path / "chiffre.age", clair)
     assert metadata == {"sha256": _sha(clair)}
-    assert read_revision(clair) == "0003"
+    assert read_revision(clair) == "0004"
     # Aucun fichier en clair (ni chiffré) ne reste après l'envoi.
     assert list((db.parent / "backups").iterdir()) == []
     [info] = [e for e in _logs(capsys) if e["event"] == "sauvegarde envoyee"]

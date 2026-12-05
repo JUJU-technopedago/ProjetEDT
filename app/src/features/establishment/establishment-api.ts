@@ -56,7 +56,8 @@ export function useCountries() {
   })
 }
 
-function toastIfSaveFailed(error: unknown) {
+/** Toast commun « Enregistrement impossible » pour un échec réseau ou 5xx seulement. */
+export function toastIfSaveFailed(error: unknown) {
   if (isSaveFailure(error)) toastSaveFailed()
 }
 

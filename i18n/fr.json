@@ -29,7 +29,6 @@
         },
         "empty": {
           "types-de-cours": "Aucun type de cours pour l'instant.",
-          "salles": "Aucune salle pour l'instant.",
           "professeurs": "Aucun professeur pour l'instant.",
           "jours-feries": "Aucun jour férié chargé pour l'instant."
         },
@@ -59,6 +58,23 @@
           "saved": "Logo enregistré.",
           "removed": "Logo retiré."
         },
+        "rooms": {
+          "caption": "Salles de l'établissement",
+          "name": "Nom",
+          "add": "Ajouter une salle",
+          "emptyText": "Aucune salle.",
+          "emptyAdd": "Ajouter une salle.",
+          "loading": "Chargement des salles…",
+          "unavailable": "Salles indisponibles. Réessayer plus tard.",
+          "delete": "Supprimer {name}",
+          "confirmTitle": "Supprimer la salle {name} ?",
+          "confirmBody": "La salle disparaît de la liste. « Annuler » reste possible pendant 10 secondes.",
+          "confirmAction": "Supprimer",
+          "confirmCancel": "Garder la salle",
+          "created": "Salle {name} ajoutée.",
+          "renamed": "Salle {previous} renommée en {name}.",
+          "deleted": "Salle {name} supprimée."
+        },
         "zones": {
           "metropole": "Métropole",
           "alsace-moselle": "Alsace-Moselle",
@@ -84,6 +100,13 @@
         "title": "Choix de l'établissement",
         "none": "Aucun établissement ne vous est encore ouvert. Contactez la personne qui gère l'application."
       }
+    },
+    "editableTable": {
+      "saved": "✓ Enregistré",
+      "cellLabel": "{column}, {row}",
+      "newRow": "nouvelle ligne",
+      "status": "État de l'enregistrement",
+      "actions": "Actions"
     },
     "toast": {
       "region": "Notifications",
@@ -148,6 +171,10 @@
     "LOGO_FORMAT_REFUSE": "Le logo doit être une image PNG ou SVG lisible.",
     "ONGLET_A_FAIRE": "À faire",
     "ONGLET_REGLAGES_FAIT": "{name} · {country_code}",
+    "NOM_SALLE_INVALIDE": "Le nom de la salle doit compter entre 1 et {max_length} caractères.",
+    "NOM_SALLE_DEJA_UTILISE": "Une salle porte déjà ce nom.",
+    "ANNULATION_IMPOSSIBLE": "Annulation impossible : les données ont changé entre-temps.",
+    "ONGLET_SALLES_FAIT": "{count, plural, one {# salle} other {# salles}}",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

@@ -124,6 +124,69 @@ class EstablishmentRepository(Protocol):
     def get_logo(self, establishment_id: int) -> bytes | None: ...
 
 
+# --- Salles (story 2.2) ------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Room:
+    """Salle d'un établissement : nom seul."""
+
+    id: int
+    name: str
+
+
+class NameTakenError(Exception):
+    """Le nom (clé normalisée) est déjà pris dans l'établissement."""
+
+
+class RestoreConflictError(Exception):
+    """« Annuler » impossible : l'état actuel n'est plus celui attendu, ou l'état précédent
+    ne peut plus être rétabli."""
+
+
+class RoomNotFoundError(Exception):
+    """Salle inconnue, ou d'un autre établissement (même refus)."""
+
+
+class RoomRepository(Protocol):
+    """Chaque méthode ne voit que les salles de ``establishment_id``."""
+
+    def list(self, establishment_id: int) -> list[Room]: ...
+
+    def count(self, establishment_id: int) -> int: ...
+
+    def add(self, establishment_id: int, name: str, name_key: str, now: datetime) -> Room:
+        """Lève :class:`NameTakenError`."""
+        ...
+
+    def rename(
+        self, establishment_id: int, room_id: int, name: str, name_key: str, now: datetime
+    ) -> Room:
+        """Lève :class:`RoomNotFoundError` ou :class:`NameTakenError`."""
+        ...
+
+    def delete(self, establishment_id: int, room_id: int) -> Room:
+        """Renvoie la salle supprimée ; lève :class:`RoomNotFoundError`."""
+        ...
+
+    def restore(
+        self,
+        establishment_id: int,
+        room_id: int,
+        expected: str | None,
+        previous: tuple[str, str] | None,
+        now: datetime,
+    ) -> None:
+        """Compare-and-set en une transaction : si la salle a le nom ``expected`` (ou
+        n'existe pas, pour ``None``), rétablit ``previous`` (``(nom, clé)``) : renommée,
+        supprimée (``None``) ou recréée avec le même id.
+
+        Lève :class:`RoomNotFoundError` si l'id appartient à un autre établissement ou n'a
+        jamais été attribué, :class:`RestoreConflictError` sinon en cas de refus.
+        """
+        ...
+
+
 class ImageRejectedError(Exception):
     """Fichier illisible, ou d'un format autre que celui annoncé."""
 

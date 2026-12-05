@@ -6,6 +6,7 @@ import { PageTitle } from '@/features/shell/PageTitle'
 import { t } from '@/i18n'
 import { type TabName, codeText, useCountries, useSettings, useTabs } from './establishment-api'
 import { LogoField } from './LogoField'
+import { RoomsPanel } from './RoomsPanel'
 import { SettingsForm } from './SettingsForm'
 import { type StatusTab, StatusTabs } from './StatusTabs'
 
@@ -20,10 +21,9 @@ const TAB_LABELS: Record<TabName, string> = {
   'jours-feries': 'app.pages.establishment.tabs.jours-feries',
 }
 
-/** État vide rédigé des onglets dont le contenu arrive avec les stories 2.2 à 2.6. */
-const EMPTY_TEXTS: Record<Exclude<TabName, 'reglages'>, string> = {
+/** État vide rédigé des onglets dont le contenu arrive avec les stories 2.3 à 2.6. */
+const EMPTY_TEXTS: Record<Exclude<TabName, 'reglages' | 'salles'>, string> = {
   'types-de-cours': 'app.pages.establishment.empty.types-de-cours',
-  salles: 'app.pages.establishment.empty.salles',
   professeurs: 'app.pages.establishment.empty.professeurs',
   'jours-feries': 'app.pages.establishment.empty.jours-feries',
 }
@@ -110,6 +110,10 @@ export function EstablishmentPage() {
       >
         <TabsContent value="reglages">
           <SettingsPanel establishmentId={establishmentId} />
+        </TabsContent>
+        <TabsContent value="salles">
+          {/* Remonté à chaque établissement : l'ordre et la saisie repartent du serveur. */}
+          <RoomsPanel key={establishmentId} establishmentId={establishmentId} />
         </TabsContent>
         {Object.entries(EMPTY_TEXTS).map(([tab, text]) => (
           <TabsContent key={tab} value={tab}>

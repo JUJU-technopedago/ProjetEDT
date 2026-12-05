@@ -3,7 +3,6 @@ réglages, logo et état des onglets de la page Établissement."""
 
 from __future__ import annotations
 
-import unicodedata
 from typing import Any
 
 from edt.domain.codes import Code
@@ -26,7 +25,9 @@ from edt.domain.ports import (
     EstablishmentRepository,
     ImageRejectedError,
     LogoConverter,
+    RoomRepository,
 )
+from edt.domain.text import fold
 
 __all__ = [
     "LOGO_MEDIA_TYPES",
@@ -54,12 +55,6 @@ class UnknownAccountError(Exception):
     """Aucun compte ne porte cet identifiant."""
 
 
-def _sort_key(name: str) -> str:
-    """Clé de tri insensible à la casse et aux accents (« École » avec les « E »)."""
-    decomposed = unicodedata.normalize("NFKD", name)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
-
-
 class EstablishmentService:
     def __init__(
         self,
@@ -67,7 +62,9 @@ class EstablishmentService:
         establishments: EstablishmentRepository,
         clock: Clock,
         logos: LogoConverter,
+        rooms: RoomRepository,
     ) -> None:
+        self._rooms = rooms
         self._accounts = accounts
         self._establishments = establishments
         self._clock = clock
@@ -116,7 +113,7 @@ class EstablishmentService:
         """Établissements du compte, triés par nom (casse et accents ignorés) puis identifiant."""
         return sorted(
             self._establishments.list_for_account(account_id),
-            key=lambda e: (_sort_key(e.name), e.id),
+            key=lambda e: (fold(e.name), e.id),
         )
 
     def get_for_account(self, account_id: int, establishment_id: int) -> Establishment:
@@ -180,4 +177,6 @@ class EstablishmentService:
 
     def tabs(self, establishment: Establishment) -> list[TabStatus]:
         """État et résumé des cinq onglets de la page Établissement."""
-        return tab_statuses(self.settings_of(establishment))
+        return tab_statuses(
+            self.settings_of(establishment), room_count=self._rooms.count(establishment.id)
+        )

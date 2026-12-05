@@ -1,11 +1,12 @@
-"""Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository`` et
-``EstablishmentRepository``."""
+"""Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository``,
+``EstablishmentRepository`` et ``RoomRepository``."""
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from edt.adapters.db.models import (
@@ -13,9 +14,19 @@ from edt.adapters.db.models import (
     AccountRow,
     AuthSessionRow,
     EstablishmentRow,
+    RoomRow,
 )
 from edt.domain.establishment import EstablishmentSettings
-from edt.domain.ports import Account, AuthSession, Establishment, EstablishmentMembers
+from edt.domain.ports import (
+    Account,
+    AuthSession,
+    Establishment,
+    EstablishmentMembers,
+    NameTakenError,
+    RestoreConflictError,
+    Room,
+    RoomNotFoundError,
+)
 
 
 def _account(row: AccountRow) -> Account:
@@ -241,3 +252,147 @@ class SqlEstablishmentRepository:
             return s.scalar(
                 select(EstablishmentRow.logo_png).where(EstablishmentRow.id == establishment_id)
             )
+
+
+# --- Salles (story 2.2) -----------------------------------------------------------------
+
+
+def _room(row: RoomRow) -> Room:
+    return Room(id=row.id, name=row.name)
+
+
+def _lock_for_write(s: Session) -> None:
+    """Prend tout de suite le verrou d'écriture SQLite : les lectures qui suivent, dans la
+    même transaction, voient un état qu'aucune autre écriture ne peut changer avant le
+    commit (compare-and-set)."""
+    s.execute(update(RoomRow).where(text("0")).values(id=RoomRow.id))
+
+
+class SqlRoomRepository:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sf = session_factory
+
+    def list(self, establishment_id: int) -> list[Room]:
+        with self._sf() as s:
+            rows = s.scalars(
+                select(RoomRow).where(RoomRow.establishment_id == establishment_id)
+            ).all()
+            return [_room(row) for row in rows]
+
+    def count(self, establishment_id: int) -> int:
+        with self._sf() as s:
+            return s.scalar(
+                select(func.count())
+                .select_from(RoomRow)
+                .where(RoomRow.establishment_id == establishment_id)
+            ) or 0
+
+    @staticmethod
+    def _name_taken(
+        s: Session, establishment_id: int, name_key: str, except_id: int | None = None
+    ) -> bool:
+        query = select(RoomRow.id).where(
+            RoomRow.establishment_id == establishment_id, RoomRow.name_key == name_key
+        )
+        if except_id is not None:
+            query = query.where(RoomRow.id != except_id)
+        return s.scalar(query.limit(1)) is not None
+
+    @staticmethod
+    def _own(s: Session, establishment_id: int, room_id: int) -> RoomRow | None:
+        row = s.get(RoomRow, room_id)
+        return row if row is not None and row.establishment_id == establishment_id else None
+
+    def add(self, establishment_id: int, name: str, name_key: str, now: datetime) -> Room:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                if self._name_taken(s, establishment_id, name_key):
+                    raise NameTakenError(name)
+                row = RoomRow(
+                    establishment_id=establishment_id,
+                    name=name,
+                    name_key=name_key,
+                    created_at=now,
+                    updated_at=now,
+                )
+                s.add(row)
+                s.flush()
+                return _room(row)
+        except IntegrityError:
+            raise NameTakenError(name) from None
+
+    def rename(
+        self, establishment_id: int, room_id: int, name: str, name_key: str, now: datetime
+    ) -> Room:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                row = self._own(s, establishment_id, room_id)
+                if row is None:
+                    raise RoomNotFoundError(room_id)
+                if self._name_taken(s, establishment_id, name_key, except_id=room_id):
+                    raise NameTakenError(name)
+                if row.name != name:
+                    row.name = name
+                    row.name_key = name_key
+                    row.updated_at = now
+                s.flush()
+                return _room(row)
+        except IntegrityError:
+            raise NameTakenError(name) from None
+
+    def delete(self, establishment_id: int, room_id: int) -> Room:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            row = self._own(s, establishment_id, room_id)
+            if row is None:
+                raise RoomNotFoundError(room_id)
+            room = _room(row)
+            s.delete(row)
+            return room
+
+    def restore(
+        self,
+        establishment_id: int,
+        room_id: int,
+        expected: str | None,
+        previous: tuple[str, str] | None,
+        now: datetime,
+    ) -> None:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                row = s.get(RoomRow, room_id)
+                if row is not None and row.establishment_id != establishment_id:
+                    raise RoomNotFoundError(room_id)
+                if row is None and expected is None:
+                    # Seul un id déjà attribué (salle supprimée) peut être recréé.
+                    last = s.scalar(text("SELECT seq FROM sqlite_sequence WHERE name = 'room'"))
+                    if last is None or room_id < 1 or room_id > last:
+                        raise RoomNotFoundError(room_id)
+                current = None if row is None else row.name
+                if current != expected or (expected is None and previous is None):
+                    raise RestoreConflictError(room_id)
+                if previous is not None and self._name_taken(
+                    s, establishment_id, previous[1], except_id=room_id
+                ):
+                    raise RestoreConflictError(room_id)
+                if row is None:
+                    assert previous is not None
+                    s.add(
+                        RoomRow(
+                            id=room_id,
+                            establishment_id=establishment_id,
+                            name=previous[0],
+                            name_key=previous[1],
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                elif previous is None:
+                    s.delete(row)
+                else:
+                    row.name, row.name_key, row.updated_at = previous[0], previous[1], now
+        except IntegrityError:
+            raise RestoreConflictError(room_id) from None

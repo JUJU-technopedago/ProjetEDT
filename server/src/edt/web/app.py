@@ -24,16 +24,18 @@ from edt.adapters.db.engine import (
 from edt.adapters.db.repositories import (
     SqlAccountRepository,
     SqlEstablishmentRepository,
+    SqlRoomRepository,
     SqlSessionRepository,
 )
 from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.application.auth import AuthService, SystemClock
 from edt.application.establishments import EstablishmentService
+from edt.application.rooms import RoomService
 from edt.config import Settings, get_settings
 from edt.domain.codes import Code
 from edt.logging_config import configure_logging
-from edt.web import auth, establishment_settings, establishments
+from edt.web import auth, establishment_settings, establishments, rooms
 from edt.web.access_log import AccessLogMiddleware
 from edt.web.errors import ApiError, ErrorResponse, error_response
 from edt.web.security import SecurityMiddleware
@@ -72,6 +74,7 @@ router.include_router(auth.router)
 router.include_router(establishments.router)
 router.include_router(establishment_settings.router)
 router.include_router(establishment_settings.countries_router)
+router.include_router(rooms.router)
 
 
 async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
@@ -123,6 +126,7 @@ def _lifespan(settings: Settings):  # noqa: ANN202
         session_factory = create_session_factory(engine)
         accounts = SqlAccountRepository(session_factory)
         clock = SystemClock()
+        room_repository = SqlRoomRepository(session_factory)
         application.state.auth_service = AuthService(
             accounts=accounts,
             sessions=SqlSessionRepository(session_factory),
@@ -135,7 +139,9 @@ def _lifespan(settings: Settings):  # noqa: ANN202
             establishments=SqlEstablishmentRepository(session_factory),
             clock=clock,
             logos=LogoImageConverter(),
+            rooms=room_repository,
         )
+        application.state.room_service = RoomService(rooms=room_repository, clock=clock)
         try:
             yield
         finally:

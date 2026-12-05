@@ -14,6 +14,7 @@ from sqlalchemy import (
     MetaData,
     String,
     TypeDecorator,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -107,3 +108,30 @@ class AccountEstablishmentRow(Base):
     establishment_id: Mapped[int] = mapped_column(
         ForeignKey("establishment.id", ondelete="CASCADE"), primary_key=True, index=True
     )
+
+
+# --- Salles (story 2.2) -----------------------------------------------------------------
+
+
+class RoomRow(Base):
+    """Salle ; ``name_key`` (casse et accents ignorés) est unique dans l'établissement.
+
+    ``AUTOINCREMENT`` : un id n'est jamais réattribué, « Annuler » une suppression recrée
+    la salle avec le même id.
+    """
+
+    __tablename__ = "room"
+    __table_args__ = (
+        UniqueConstraint("establishment_id", "name_key"),
+        CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(40))
+    name_key: Mapped[str] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
