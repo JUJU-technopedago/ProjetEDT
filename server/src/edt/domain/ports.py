@@ -10,6 +10,7 @@ from typing import Protocol
 
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
+from edt.domain.teachers import TeacherFields, TeacherState
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +263,98 @@ class CourseTypeRepository(Protocol):
 
         Lève :class:`CourseTypeNotFoundError` si l'id appartient à un autre établissement
         ou n'a jamais été attribué, :class:`RestoreConflictError` sinon en cas de refus.
+        """
+        ...
+
+
+# --- Professeurs (story 2.4) -------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Teacher:
+    """Professeur d'un établissement : nom, niveaux, volume habituel par mois. Archivé,
+    jamais supprimé (AD-14)."""
+
+    id: int
+    first_name: str
+    last_name: str
+    allowed_levels: tuple[str, ...]
+    preferred_levels: tuple[str, ...]
+    planned_minutes: int
+    archived: bool
+
+    def fields(self) -> TeacherFields:
+        return TeacherFields(
+            first_name=self.first_name,
+            last_name=self.last_name,
+            allowed_levels=self.allowed_levels,
+            preferred_levels=self.preferred_levels,
+            planned_minutes=self.planned_minutes,
+        )
+
+    def state(self) -> TeacherState:
+        return TeacherState(self.fields(), self.archived)
+
+
+class TeacherNotFoundError(Exception):
+    """Professeur inconnu, ou d'un autre établissement (même refus)."""
+
+
+class TeacherActiveError(Exception):
+    """Anonymisation refusée : le professeur n'est pas archivé."""
+
+
+class TeacherRepository(Protocol):
+    """Chaque méthode ne voit que les professeurs de ``establishment_id``. Aucune ne
+    supprime un professeur, hors l'« Annuler » d'une création (:meth:`restore`)."""
+
+    def list(self, establishment_id: int) -> list[Teacher]:
+        """Tous les professeurs, archivés compris."""
+        ...
+
+    def count_active(self, establishment_id: int) -> int: ...
+
+    def add(self, establishment_id: int, fields: TeacherFields, now: datetime) -> Teacher: ...
+
+    def replace(
+        self, establishment_id: int, teacher_id: int, fields: TeacherFields, now: datetime
+    ) -> Teacher:
+        """Remplace les champs saisis (l'archivage ne change pas) ; lève
+        :class:`TeacherNotFoundError`."""
+        ...
+
+    def set_archived(
+        self, establishment_id: int, teacher_id: int, archived: bool, now: datetime
+    ) -> Teacher:
+        """Archive ou réactive ; lève :class:`TeacherNotFoundError`."""
+        ...
+
+    def anonymize(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        first_name: str,
+        last_name: str,
+        now: datetime,
+    ) -> Teacher:
+        """Remplace le nom d'un professeur archivé (niveaux et volume gardés) ; lève
+        :class:`TeacherNotFoundError` ou :class:`TeacherActiveError`."""
+        ...
+
+    def restore(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        expected: TeacherState,
+        previous: TeacherState | None,
+        now: datetime,
+    ) -> None:
+        """Compare-and-set en une transaction sur l'état complet : si le professeur vaut
+        ``expected``, rétablit ``previous``. ``previous`` nul le supprime, seulement s'il
+        n'a jamais été modifié depuis sa création (« Annuler » d'une création).
+
+        Lève :class:`TeacherNotFoundError` si l'id n'est pas un professeur de
+        l'établissement, :class:`RestoreConflictError` sinon en cas de refus.
         """
         ...
 

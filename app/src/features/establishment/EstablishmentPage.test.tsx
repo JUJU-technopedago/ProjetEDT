@@ -49,6 +49,7 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     uploads: [] as { type: string | null; size: number }[],
     rooms: [] as { id: number; name: string }[],
     courseTypes: [] as unknown[],
+    teachers: [] as unknown[],
     /** État imposé de certains onglets (par nom). */
     tabOverrides: {} as Record<string, unknown>,
   }
@@ -65,6 +66,7 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     'GET /api/countries': () => json(200, COUNTRIES),
     'GET /api/establishments/1/rooms': () => json(200, state.rooms),
     'GET /api/establishments/1/course-types': () => json(200, state.courseTypes),
+    'GET /api/establishments/1/teachers': () => json(200, state.teachers),
     'GET /api/establishments/1/settings': () => (state.revoked ? gone() : json(200, state.settings)),
     'GET /api/establishments/1/tabs': () =>
       state.revoked
@@ -239,6 +241,34 @@ describe('onglets', () => {
     expect(await screen.findByRole('textbox', { name: 'Nom, Intensif soir' })).toBeTruthy()
   })
 
+  it('professeurs actifs : onglet « terminé » avec leur nombre, tableau avec #id', async () => {
+    const server = fakeServer({ configured: true })
+    server.tabOverrides = {
+      professeurs: {
+        tab: 'professeurs',
+        state: 'done',
+        summary: { code: 'ONGLET_PROFESSEURS_FAIT', params: { count: 1 } },
+      },
+    }
+    server.teachers = [
+      {
+        id: 57,
+        first_name: 'Sophie',
+        last_name: 'MARTIN',
+        allowed_levels: ['A1', 'A2', 'B1'],
+        preferred_levels: ['B1'],
+        planned_minutes: 1920,
+        archived: false,
+        display_name: 'Sophie M.',
+      },
+    ]
+    renderApp('/e/1/etablissement?onglet=professeurs')
+
+    expect(await screen.findByRole('tab', { name: 'Professeurs, terminé, 1 professeur' })).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: 'NOM, Sophie MARTIN #57' })).toBeTruthy()
+    expect(screen.getByText('#57')).toBeTruthy()
+  })
+
   it('?onglet inconnu : Réglages', async () => {
     fakeServer()
     renderApp('/e/1/etablissement?onglet=x')
@@ -257,7 +287,7 @@ describe('onglets', () => {
 
     await waitFor(() => expect(location()).toBe('/e/1/etablissement?onglet=professeurs'))
     expect(document.activeElement).toBe(professeurs)
-    expect(screen.getByText("Aucun professeur pour l'instant.")).toBeTruthy()
+    expect(await screen.findByText('Aucun professeur.')).toBeTruthy()
   })
 })
 

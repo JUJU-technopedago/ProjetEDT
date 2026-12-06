@@ -28,7 +28,6 @@
           "jours-feries": "Jours fériés"
         },
         "empty": {
-          "professeurs": "Aucun professeur pour l'instant.",
           "jours-feries": "Aucun jour férié chargé pour l'instant."
         },
         "loading": "Chargement des réglages…",
@@ -101,6 +100,32 @@
           "updated": "Type de cours {name} modifié.",
           "deleted": "Type de cours {name} supprimé."
         },
+        "teachers": {
+          "caption": "Professeurs de l'établissement",
+          "id": "Identifiant",
+          "firstName": "Prénom",
+          "lastName": "NOM",
+          "levels": "Niveaux",
+          "planned": "Volume habituel",
+          "plannedLabel": "Volume habituel par mois (heures)",
+          "hoursSuffix": "h",
+          "add": "Ajouter un professeur",
+          "emptyText": "Aucun professeur.",
+          "emptyAdd": "Ajouter un professeur.",
+          "loading": "Chargement des professeurs…",
+          "unavailable": "Professeurs indisponibles. Réessayer plus tard.",
+          "menu": "Actions pour {name}",
+          "archive": "Archiver",
+          "unarchive": "Réactiver",
+          "showArchived": "Afficher les archivés",
+          "archivedCaption": "Professeurs archivés",
+          "archivedMark": "(archivé)",
+          "noArchived": "Aucun professeur archivé.",
+          "created": "{name} : ajout effectué.",
+          "updated": "{name} : modification effectuée.",
+          "archived": "{name} : archivage effectué.",
+          "unarchived": "{name} : réactivation effectuée."
+        },
         "zones": {
           "metropole": "Métropole",
           "alsace-moselle": "Alsace-Moselle",
@@ -126,6 +151,12 @@
         "title": "Choix de l'établissement",
         "none": "Aucun établissement ne vous est encore ouvert. Contactez la personne qui gère l'application."
       }
+    },
+    "levels": {
+      "pill": "{level}, {state}",
+      "off": "non autorisé",
+      "allowed": "autorisé",
+      "preferred": "préféré"
     },
     "editableTable": {
       "saved": "✓ Enregistré",
@@ -214,6 +245,13 @@
     "COHERENCE_OK": "✓ {planned_minutes} possibles",
     "VOLUME_INCOHERENT": "{planned_minutes} prévues, horaires : {possible_minutes}",
     "ONGLET_TYPES_COURS_FAIT": "{count, plural, one {# type de cours} other {# types de cours}}",
+    "PRENOM_PROFESSEUR_INVALIDE": "Le prénom doit compter entre 1 et {max_length} caractères.",
+    "NOM_PROFESSEUR_INVALIDE": "Le NOM doit compter entre 1 et {max_length} caractères.",
+    "NIVEAU_INVALIDE": "Niveau inconnu : choisir parmi A1, A2, B1, B2, C1 et C2.",
+    "NIVEAUX_PROFESSEUR_VIDES": "Autoriser au moins un niveau.",
+    "NIVEAU_PREFERE_NON_AUTORISE": "Un niveau préféré doit aussi être autorisé.",
+    "VOLUME_PROFESSEUR_INVALIDE": "Le volume habituel doit être compris entre {min_minutes} et {max_minutes}.",
+    "ONGLET_PROFESSEURS_FAIT": "{count, plural, one {# professeur} other {# professeurs}}",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

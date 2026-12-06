@@ -175,3 +175,37 @@ class CourseTypeRow(Base):
     planned_minutes: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime())
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+# --- Professeurs (story 2.4) ------------------------------------------------------------
+
+
+class TeacherRow(Base):
+    """Professeur ; aucun champ de coordonnées (NFR10, vérifié par les tests). Niveaux
+    CECRL dans l'ordre, séparés par des virgules (``"A1,B1"`` ; préférés vides : ``""``).
+    Archivé (``archived_at`` non nul), jamais supprimé (AD-14).
+
+    ``AUTOINCREMENT`` : un id n'est jamais réattribué (il est affiché, « #57 »).
+    """
+
+    __tablename__ = "teacher"
+    __table_args__ = (
+        CheckConstraint("length(trim(first_name)) > 0", name="first_name_not_empty"),
+        CheckConstraint("length(trim(last_name)) > 0", name="last_name_not_empty"),
+        CheckConstraint("length(allowed_levels) > 0", name="allowed_levels_not_empty"),
+        CheckConstraint("planned_minutes BETWEEN 60 AND 12000", name="planned_minutes_range"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE"), index=True
+    )
+    first_name: Mapped[str] = mapped_column(String(40))
+    last_name: Mapped[str] = mapped_column(String(40))
+    allowed_levels: Mapped[str] = mapped_column(String(17))
+    preferred_levels: Mapped[str] = mapped_column(String(17))
+    planned_minutes: Mapped[int] = mapped_column(Integer)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime())

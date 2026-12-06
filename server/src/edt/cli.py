@@ -3,6 +3,7 @@
 ``edt create-account --username NOM [--reset] [--password-stdin]``
 ``edt create-establishment NOM`` · ``edt list-establishments``
 ``edt grant|revoke --username NOM --establishment ID``
+``edt teachers list ÉTABLISSEMENT`` · ``edt teachers anonymize ÉTABLISSEMENT PROFESSEUR``
 ``edt backup run|daemon|list|keygen``
 ``edt backup restore (--latest | --local FICHIER | OBJET) [--identity FICHIER | --identity-stdin] [--yes]``
 
@@ -34,6 +35,7 @@ from edt.adapters.db.repositories import (
     SqlEstablishmentRepository,
     SqlRoomRepository,
     SqlSessionRepository,
+    SqlTeacherRepository,
 )
 from edt.adapters.db.snapshot import SqliteBackupDatabase
 from edt.adapters.images.logo import LogoImageConverter
@@ -57,6 +59,12 @@ from edt.application.establishments import (
     EstablishmentNotFoundError,
     EstablishmentService,
     UnknownAccountError,
+)
+from edt.application.teachers import (
+    TeacherActiveError,
+    TeacherNotFoundError,
+    TeacherService,
+    UnknownEstablishmentError,
 )
 from edt.config import BackupSettings, MissingSettingError, get_backup_settings, get_settings
 from edt.domain.codes import Code
@@ -161,6 +169,7 @@ def _establishment_service() -> Iterator[EstablishmentService]:
             logos=LogoImageConverter(),
             rooms=SqlRoomRepository(session_factory),
             course_types=SqlCourseTypeRepository(session_factory),
+            teachers=SqlTeacherRepository(session_factory),
         )
     finally:
         engine.dispose()
@@ -252,6 +261,105 @@ def _add_establishment_commands(commands: argparse._SubParsersAction) -> None:  
             "--establishment", required=True, metavar="ID", help="identifiant de l'établissement"
         )
         parser.set_defaults(handler=handler)
+
+
+# --- Professeurs (story 2.4) -------------------------------------------------------------
+
+
+@contextmanager
+def _teacher_service() -> Iterator[TeacherService]:
+    """Ouvre la base (migrée au besoin) et le service des professeurs."""
+    engine = create_sqlite_engine(get_settings().database_path)
+    try:
+        try:
+            upgrade_database(engine)
+        except (MigrationBackupError, DatabaseNewerThanCodeError) as exc:
+            raise CliError(str(exc)) from None
+        session_factory = create_session_factory(engine)
+        yield TeacherService(
+            teachers=SqlTeacherRepository(session_factory),
+            clock=SystemClock(),
+            establishments=SqlEstablishmentRepository(session_factory),
+        )
+    finally:
+        engine.dispose()
+
+
+def _identifier(value: str, what: str) -> int:
+    try:
+        return int(value.strip().removeprefix("#"))
+    except ValueError:
+        raise CliError(f"Identifiant {what} invalide : « {value} ». Rien n'a été écrit.") from None
+
+
+def _unknown_establishment(establishment_id: int) -> CliError:
+    return CliError(
+        f"Aucun établissement d'identifiant « {establishment_id} » "
+        "(cf. edt list-establishments). Rien n'a été écrit."
+    )
+
+
+def _teachers_list(args: argparse.Namespace) -> str:
+    establishment_id = _identifier(args.establishment, "d'établissement")
+    with _teacher_service() as service:
+        try:
+            teachers = service.list_for_operator(establishment_id)
+        except UnknownEstablishmentError:
+            raise _unknown_establishment(establishment_id) from None
+    if not teachers:
+        return "Aucun professeur."
+    lines = ["identifiant\taffiché\tprénom NOM\tétat"]
+    for named in teachers:
+        teacher = named.teacher
+        state = "archivé" if teacher.archived else "actif"
+        lines.append(
+            f"{teacher.id}\t{named.display_name}\t{teacher.first_name} {teacher.last_name}\t{state}"
+        )
+    return "\n".join(lines)
+
+
+def _teachers_anonymize(args: argparse.Namespace) -> str:
+    establishment_id = _identifier(args.establishment, "d'établissement")
+    teacher_id = _identifier(args.teacher, "de professeur")
+    with _teacher_service() as service:
+        try:
+            named = service.anonymize(establishment_id, teacher_id)
+        except UnknownEstablishmentError:
+            raise _unknown_establishment(establishment_id) from None
+        except TeacherNotFoundError:
+            raise CliError(
+                f"Aucun professeur d'identifiant « {teacher_id} » dans l'établissement "
+                f"{establishment_id} (cf. edt teachers list {establishment_id}). "
+                "Rien n'a été écrit."
+            ) from None
+        except TeacherActiveError:
+            raise CliError(
+                f"Le professeur {teacher_id} est actif : l'archiver d'abord. Rien n'a été écrit."
+            ) from None
+    return (
+        f"Professeur {teacher_id} anonymisé : affiché « {named.display_name} » ; "
+        "niveaux et volume gardés."
+    )
+
+
+def _add_teacher_commands(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    teachers = commands.add_parser(
+        "teachers", allow_abbrev=False, help="professeurs d'un établissement (exploitation)"
+    )
+    actions = teachers.add_subparsers(dest="teachers_command", required=True)
+    listing = actions.add_parser(
+        "list", allow_abbrev=False, help="lister les professeurs, archivés compris"
+    )
+    listing.add_argument("establishment", metavar="établissement", help="identifiant")
+    listing.set_defaults(handler=_teachers_list)
+    anonymize = actions.add_parser(
+        "anonymize",
+        allow_abbrev=False,
+        help="remplacer le nom d'un professeur archivé (niveaux et volume gardés)",
+    )
+    anonymize.add_argument("establishment", metavar="établissement", help="identifiant")
+    anonymize.add_argument("teacher", metavar="professeur", help="identifiant (57 ou #57)")
+    anonymize.set_defaults(handler=_teachers_anonymize)
 
 
 # --- edt backup ------------------------------------------------------------------------
@@ -474,6 +582,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     create.set_defaults(handler=_create_account)
     _add_establishment_commands(commands)
+    _add_teacher_commands(commands)
     _add_backup_commands(commands)
     return parser
 

@@ -1,5 +1,6 @@
 """Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository``,
-``EstablishmentRepository``, ``RoomRepository`` et ``CourseTypeRepository``."""
+``EstablishmentRepository``, ``RoomRepository``, ``CourseTypeRepository`` et
+``TeacherRepository``."""
 
 from __future__ import annotations
 
@@ -16,9 +17,11 @@ from edt.adapters.db.models import (
     CourseTypeRow,
     EstablishmentRow,
     RoomRow,
+    TeacherRow,
 )
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
+from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.ports import (
     Account,
     AuthSession,
@@ -30,6 +33,9 @@ from edt.domain.ports import (
     RestoreConflictError,
     Room,
     RoomNotFoundError,
+    Teacher,
+    TeacherActiveError,
+    TeacherNotFoundError,
 )
 
 
@@ -561,3 +567,143 @@ class SqlCourseTypeRepository:
                     row.updated_at = now
         except IntegrityError:
             raise RestoreConflictError(course_type_id) from None
+
+
+# --- Professeurs (story 2.4) ------------------------------------------------------------
+
+
+def _levels_of(text_value: str) -> tuple[str, ...]:
+    return tuple(level for level in text_value.split(",") if level)
+
+
+def _teacher(row: TeacherRow) -> Teacher:
+    return Teacher(
+        id=row.id,
+        first_name=row.first_name,
+        last_name=row.last_name,
+        allowed_levels=_levels_of(row.allowed_levels),
+        preferred_levels=_levels_of(row.preferred_levels),
+        planned_minutes=row.planned_minutes,
+        archived=row.archived_at is not None,
+    )
+
+
+def _write_teacher(row: TeacherRow, fields: TeacherFields) -> None:
+    row.first_name = fields.first_name
+    row.last_name = fields.last_name
+    row.allowed_levels = ",".join(fields.allowed_levels)
+    row.preferred_levels = ",".join(fields.preferred_levels)
+    row.planned_minutes = fields.planned_minutes
+
+
+def _write_state(row: TeacherRow, state: TeacherState, now: datetime) -> None:
+    _write_teacher(row, state.fields)
+    if state.archived != (row.archived_at is not None):
+        row.archived_at = now if state.archived else None
+
+
+class SqlTeacherRepository:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sf = session_factory
+
+    def list(self, establishment_id: int) -> list[Teacher]:
+        with self._sf() as s:
+            rows = s.scalars(
+                select(TeacherRow).where(TeacherRow.establishment_id == establishment_id)
+            ).all()
+            return [_teacher(row) for row in rows]
+
+    def count_active(self, establishment_id: int) -> int:
+        with self._sf() as s:
+            return s.scalar(
+                select(func.count())
+                .select_from(TeacherRow)
+                .where(
+                    TeacherRow.establishment_id == establishment_id,
+                    TeacherRow.archived_at.is_(None),
+                )
+            ) or 0
+
+    @staticmethod
+    def _own(s: Session, establishment_id: int, teacher_id: int) -> TeacherRow:
+        row = s.get(TeacherRow, teacher_id)
+        if row is None or row.establishment_id != establishment_id:
+            raise TeacherNotFoundError(teacher_id)
+        return row
+
+    def add(self, establishment_id: int, fields: TeacherFields, now: datetime) -> Teacher:
+        with self._sf.begin() as s:
+            row = TeacherRow(
+                establishment_id=establishment_id, archived_at=None, created_at=now, updated_at=now
+            )
+            _write_teacher(row, fields)
+            s.add(row)
+            s.flush()
+            return _teacher(row)
+
+    def replace(
+        self, establishment_id: int, teacher_id: int, fields: TeacherFields, now: datetime
+    ) -> Teacher:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            row = self._own(s, establishment_id, teacher_id)
+            if _teacher(row).fields() != fields:
+                _write_teacher(row, fields)
+                row.updated_at = now
+            s.flush()
+            return _teacher(row)
+
+    def set_archived(
+        self, establishment_id: int, teacher_id: int, archived: bool, now: datetime
+    ) -> Teacher:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            row = self._own(s, establishment_id, teacher_id)
+            if (row.archived_at is not None) != archived:
+                row.archived_at = now if archived else None
+                row.updated_at = now
+            s.flush()
+            return _teacher(row)
+
+    def anonymize(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        first_name: str,
+        last_name: str,
+        now: datetime,
+    ) -> Teacher:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            row = self._own(s, establishment_id, teacher_id)
+            if row.archived_at is None:
+                raise TeacherActiveError(teacher_id)
+            row.first_name, row.last_name = first_name, last_name
+            row.updated_at = now
+            s.flush()
+            return _teacher(row)
+
+    def restore(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        expected: TeacherState,
+        previous: TeacherState | None,
+        now: datetime,
+    ) -> None:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                row = self._own(s, establishment_id, teacher_id)
+                if _teacher(row).state() != expected:
+                    raise RestoreConflictError(teacher_id)
+                if previous is None:
+                    # « Annuler » une création : seulement si rien n'a changé depuis.
+                    if row.updated_at != row.created_at or row.archived_at is not None:
+                        raise RestoreConflictError(teacher_id)
+                    s.delete(row)
+                else:
+                    _write_state(row, previous, now)
+                    row.updated_at = now
+        except IntegrityError:
+            raise RestoreConflictError(teacher_id) from None

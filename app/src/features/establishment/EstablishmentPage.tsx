@@ -10,6 +10,7 @@ import { LogoField } from './LogoField'
 import { RoomsPanel } from './RoomsPanel'
 import { SettingsForm } from './SettingsForm'
 import { type StatusTab, StatusTabs } from './StatusTabs'
+import { TeachersPanel } from './TeachersPanel'
 
 const TABS: readonly TabName[] = ['reglages', 'types-de-cours', 'salles', 'professeurs', 'jours-feries']
 const DEFAULT_TAB: TabName = 'reglages'
@@ -22,9 +23,8 @@ const TAB_LABELS: Record<TabName, string> = {
   'jours-feries': 'app.pages.establishment.tabs.jours-feries',
 }
 
-/** État vide rédigé des onglets dont le contenu arrive avec les stories 2.4 à 2.6. */
-const EMPTY_TEXTS: Record<Exclude<TabName, 'reglages' | 'types-de-cours' | 'salles'>, string> = {
-  professeurs: 'app.pages.establishment.empty.professeurs',
+/** État vide rédigé des onglets dont le contenu arrive avec la story 2.6. */
+const EMPTY_TEXTS: Record<Exclude<TabName, 'reglages' | 'types-de-cours' | 'salles' | 'professeurs'>, string> = {
   'jours-feries': 'app.pages.establishment.empty.jours-feries',
 }
 const TAB_PARAM = 'onglet'
@@ -118,6 +118,10 @@ export function EstablishmentPage() {
         <TabsContent value="salles">
           {/* Remonté à chaque établissement : l'ordre et la saisie repartent du serveur. */}
           <RoomsPanel key={establishmentId} establishmentId={establishmentId} />
+        </TabsContent>
+        <TabsContent value="professeurs">
+          {/* Remonté à chaque établissement : l'ordre et la saisie repartent du serveur. */}
+          <TeachersPanel key={establishmentId} establishmentId={establishmentId} />
         </TabsContent>
         {Object.entries(EMPTY_TEXTS).map(([tab, text]) => (
           <TabsContent key={tab} value={tab}>

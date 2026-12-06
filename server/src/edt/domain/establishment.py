@@ -144,9 +144,14 @@ class TabStatus:
 
 
 def tab_statuses(
-    settings: EstablishmentSettings, *, room_count: int, course_type_count: int
+    settings: EstablishmentSettings,
+    *,
+    room_count: int,
+    course_type_count: int,
+    teacher_count: int,
 ) -> list[TabStatus]:
-    """État des cinq onglets. Les contenus des stories 2.4 à 2.6 sont encore « à faire »."""
+    """État des cinq onglets ; ``teacher_count`` ne compte que les professeurs actifs. Les
+    jours fériés (story 2.6) sont encore « à faire »."""
     if is_configured(settings):
         first = TabStatus(
             TAB_SETTINGS,
@@ -167,6 +172,10 @@ def tab_statuses(
         elif tab == TAB_ROOMS and room_count > 0:
             statuses.append(
                 TabStatus(tab, STATE_DONE, Code.ONGLET_SALLES_FAIT, {"count": room_count})
+            )
+        elif tab == TAB_TEACHERS and teacher_count > 0:
+            statuses.append(
+                TabStatus(tab, STATE_DONE, Code.ONGLET_PROFESSEURS_FAIT, {"count": teacher_count})
             )
         else:
             statuses.append(TabStatus(tab, STATE_TODO, Code.ONGLET_A_FAIRE, {}))

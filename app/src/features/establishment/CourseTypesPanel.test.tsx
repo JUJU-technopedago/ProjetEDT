@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { json, newQueryClient, renderWithProviders } from '@/test/http'
-import { CourseTypesPanel, numberOf } from './CourseTypesPanel'
+import { CourseTypesPanel } from './CourseTypesPanel'
+import { numberOf } from './input'
 import { tabsQueryKey } from './establishment-api'
 
 type State = {

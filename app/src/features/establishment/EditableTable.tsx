@@ -1,8 +1,9 @@
-import { Trash2Icon } from 'lucide-react'
+import { EllipsisIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ApiRequestError, isApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -10,6 +11,7 @@ import { t } from '@/i18n'
 import { formatWeekday } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { codeText, refusal } from './establishment-api'
+import { LEVELS, cycleLevel, levelLabel, levelPillClass, parseLevels } from './levels'
 
 /** Valeurs saisies d'une ligne, par colonne (texte brut, jamais validé ici). */
 export type Draft = Record<string, string>
@@ -19,12 +21,13 @@ export type Draft = Record<string, string>
  * - `text` : champ texte ;
  * - `days` : six boutons bascule lundi–samedi, valeur « 1,2,5 » (jours ISO triés) ;
  * - `time` : `input type="time"`, valeur « 09:00 » ;
- * - `number` : champ numérique (décimales acceptées), suivi de `suffix` (« semaines »).
+ * - `number` : champ numérique (décimales acceptées), suivi de `suffix` (« semaines ») ;
+ * - `levels` : six pastilles A1–C2 à trois états, valeur « A1,A2,B1* » (`*` = préféré).
  */
 export type EditableFieldColumn<D extends Draft> = {
   key: keyof D & string
   header: string
-  kind: 'text' | 'days' | 'time' | 'number'
+  kind: 'text' | 'days' | 'time' | 'number' | 'levels'
   /** Nom accessible de la colonne s'il diffère de l'en-tête (unité, par exemple). */
   label?: string
   suffix?: string
@@ -132,6 +135,89 @@ function DaysCell({
   )
 }
 
+/**
+ * Cellule Niveaux : barre d'outils à un seul arrêt de tabulation ; un clic ou `Espace` fait
+ * passer la pastille de non autorisé à autorisé, puis préféré, puis non autorisé. Flèches
+ * gauche/droite d'une pastille à l'autre ; `Entrée` et `Échap` gardent leur rôle de ligne.
+ */
+function LevelsCell({
+  value,
+  label,
+  invalid,
+  describedBy,
+  onChange,
+  onKeyDown,
+  register,
+}: {
+  value: string
+  label: string
+  invalid: boolean
+  describedBy: string | undefined
+  onChange: (value: string) => void
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
+  register: (element: HTMLElement | null) => void
+}) {
+  const [active, setActive] = useState(0)
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  const states = parseLevels(value)
+
+  function handleKeyDown(index: number, event: KeyboardEvent<HTMLButtonElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (step === 0) {
+      onKeyDown(event)
+      return
+    }
+    event.preventDefault()
+    const next = (index + step + LEVELS.length) % LEVELS.length
+    setActive(next)
+    buttons.current[next]?.focus()
+  }
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={describedBy}
+      className="flex gap-1"
+    >
+      {LEVELS.map((level, index) => {
+        const state = states[level]
+        return (
+          <button
+            key={level}
+            type="button"
+            ref={(element) => {
+              buttons.current[index] = element
+              if (index === active) register(element)
+            }}
+            tabIndex={index === active ? 0 : -1}
+            aria-label={levelLabel(level, state)}
+            data-state={state}
+            onClick={() => onChange(cycleLevel(value, level))}
+            onFocus={() => setActive(index)}
+            onKeyDown={(event) => handleKeyDown(index, event)}
+            className={cn(
+              levelPillClass(state),
+              'outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
+              state !== 'preferred' && 'hover:bg-accent',
+              invalid && state === 'off' && 'border-destructive',
+            )}
+          >
+            <span aria-hidden="true">
+              {level}
+              {state === 'preferred' && '★'}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Action du menu d'une ligne (« ⋯ ») ; la choisir abandonne la saisie en cours de la ligne. */
+export type RowAction<R> = { label: string; onSelect: (row: R) => void }
+
 type RowKey = number | 'new'
 
 type CellError = { field: string; text: string }
@@ -156,11 +242,13 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
   toDraft,
   emptyDraft,
   fieldOfCode = {},
+  columnOfField = {},
   onCreate,
   onUpdate,
   onDelete,
   rowLabel,
   deleteLabel,
+  rowMenu,
   caption,
   addLabel,
   emptyText,
@@ -172,13 +260,18 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
   emptyDraft: D
   /** Colonne visée par chaque code de refus (si le refus ne porte pas `params.field`) ; sinon la première. */
   fieldOfCode?: Record<string, keyof D & string>
+  /** Colonne d'un champ refusé (`params.field`) qui n'a pas de colonne du même nom. */
+  columnOfField?: Record<string, keyof D & string>
   /** Crée la ligne ; rejette avec `ApiRequestError` en cas d'échec. */
   onCreate: (draft: D) => Promise<R>
   onUpdate: (row: R, draft: D) => Promise<R>
-  onDelete: (row: R) => void
+  /** Bouton Supprimer de chaque ligne enregistrée (sans effet si `rowMenu` est donné). */
+  onDelete?: (row: R) => void
   /** Nom de la ligne enregistrée (« Salle 3 »), pour les noms accessibles. */
   rowLabel: (row: R) => string
-  deleteLabel: (row: R) => string
+  deleteLabel?: (row: R) => string
+  /** Menu « ⋯ » de chaque ligne enregistrée, à la place du bouton Supprimer. */
+  rowMenu?: { label: (row: R) => string; actions: (row: R) => RowAction<R>[] }
   caption: string
   addLabel: string
   emptyText: string
@@ -309,7 +402,10 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
     } catch (error) {
       const failure = refusal(error)
       if (failure) {
-        const named = fields.find((column) => column.key === failure.params.field)?.key
+        const refused = failure.params.field
+        const named =
+          fields.find((column) => column.key === refused)?.key ??
+          (typeof refused === 'string' ? columnOfField[refused] : undefined)
         const field = named ?? fieldOfCode[failure.code] ?? firstField
         setErrors((current) => ({ ...current, [key]: { field, text: codeText(failure.code, failure.params) } }))
         if (focusOnRefusal) requestFocus(key, field)
@@ -345,6 +441,8 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
   /** Focus sorti de la ligne : une ligne neuve jamais remplie disparaît, sinon on enregistre. */
   function handleRowBlur(key: RowKey, event: FocusEvent<HTMLTableRowElement>) {
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+    // Menu « ⋯ » de la ligne (portail) : l'action abandonne la saisie, ou la prochaine vraie sortie l'enregistre.
+    if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="menu"]')) return
     if (key === NEW && neverFilled(draftOf(NEW))) {
       cancel(NEW)
       return
@@ -352,12 +450,39 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
     void save(key)
   }
 
-  /** Supprimer : la saisie en cours de la ligne est abandonnée, sans enregistrement. */
-  function handleDelete(key: RowKey, row: R) {
+  /** Supprimer (ou action du menu) : la saisie en cours de la ligne est abandonnée, sans enregistrement. */
+  function handleDelete(key: RowKey, row: R, action: ((row: R) => void) | undefined = onDelete) {
     dropped.current.add(key)
     cancel(key)
     if (savedKey === key) setSavedKey(null)
-    onDelete(row)
+    action?.(row)
+  }
+
+  function renderActions(key: RowKey, row: R) {
+    if (rowMenu) {
+      return (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={rowMenu.label(row)}>
+              <EllipsisIcon aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {rowMenu.actions(row).map((action) => (
+              <DropdownMenuItem key={action.label} onSelect={() => handleDelete(key, row, action.onSelect)}>
+                {action.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )
+    }
+    if (!onDelete || !deleteLabel) return null
+    return (
+      <Button variant="ghost" size="icon" aria-label={deleteLabel(row)} onClick={() => handleDelete(key, row)}>
+        <Trash2Icon aria-hidden="true" />
+      </Button>
+    )
   }
 
   function handleAdd() {
@@ -387,10 +512,11 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
             else inputs.current.delete(ref)
           }
           const cellLabel = t('app.editableTable.cellLabel', { column: column.label ?? column.header, row: label })
+          const ToolbarCell = column.kind === 'levels' ? LevelsCell : DaysCell
           return (
             <TableCell key={column.key} className={column.className}>
-              {column.kind === 'days' ? (
-                <DaysCell
+              {column.kind === 'days' || column.kind === 'levels' ? (
+                <ToolbarCell
                   value={draft[column.key]}
                   label={cellLabel}
                   invalid={invalid}
@@ -437,11 +563,7 @@ export function EditableTable<R extends { id: number }, D extends Draft>({
           <span role="status">{savedKey === key ? t('app.editableTable.saved') : ''}</span>
         </TableCell>
         <TableCell className="w-12 text-right">
-          {row && (
-            <Button variant="ghost" size="icon" aria-label={deleteLabel(row)} onClick={() => handleDelete(key, row)}>
-              <Trash2Icon aria-hidden="true" />
-            </Button>
-          )}
+          {row && renderActions(key, row)}
         </TableCell>
       </TableRow>
     )

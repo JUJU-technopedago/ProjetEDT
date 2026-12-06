@@ -166,8 +166,8 @@ def test_coherence_brouillon_incomplet() -> None:
 
 def test_onglet_types_de_cours_selon_le_nombre() -> None:
     reglages = EstablishmentSettings("Lyon", "FR", "metropole", 0)
-    assert tab_statuses(reglages, room_count=0, course_type_count=0)[1].state == "todo"
-    onglet = tab_statuses(reglages, room_count=0, course_type_count=2)[1]
+    assert tab_statuses(reglages, room_count=0, course_type_count=0, teacher_count=0)[1].state == "todo"
+    onglet = tab_statuses(reglages, room_count=0, course_type_count=2, teacher_count=0)[1]
     assert (onglet.tab, onglet.state, onglet.summary_code, onglet.summary_params) == (
         "types-de-cours",
         "done",

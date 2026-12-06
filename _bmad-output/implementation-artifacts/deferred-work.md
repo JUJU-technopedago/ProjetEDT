@@ -44,3 +44,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-2-gerer-les-salles.md`
   summary: Tester en concurrence le verrou d'écriture `_lock_for_write` des salles (rename et restore simultanés sur la même salle).
   evidence: Non vérifié (medium si vrai) : tous les tests de `test_rooms.py` sont séquentiels ; supprimer `_lock_for_write` dans `restore` laisse la suite verte. À trancher par un test à deux fils synchronisés par `threading.Barrier`, sur le modèle de `test_auth_service.py`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-4-gerer-les-professeurs-et-leurs-niveaux.md`
+  summary: Après Archiver, Réactiver ou Supprimer, la ligne disparaît et le focus clavier tombe sur `<body>` dans `EditableTable` ; il devrait aller à une ligne voisine ou au bouton d'ajout.
+  evidence: Aucun déplacement de focus après retrait d'une ligne dans `EditableTable.tsx` (comportement déjà présent pour les salles).
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-4-gerer-les-professeurs-et-leurs-niveaux.md`
+  summary: `edt teachers anonymize` ne touche pas les sauvegardes distantes ni les copies pré-migration : le nom y reste jusqu'à leur purge ; à documenter ou traiter (rétention, RGPD).
+  evidence: Sauvegardes chiffrées et copies `pre-migration-*` conservées telles quelles (stories 1.4/1.5).

@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { toastUndo } from '@/components/toasts'
 import { t } from '@/i18n'
-import { LOCALE } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import {
   type Coherence,
@@ -28,6 +27,7 @@ import {
 } from './course-types-api'
 import { EditableTable, EditableTableSkeleton, type EditableColumn } from './EditableTable'
 import { codeText } from './establishment-api'
+import { hoursText, minutesOfHours, numberOf } from './input'
 
 /** Saisie d'une ligne, en texte : jours « 1,2,5 », heures « 09:00 », volume en heures « 60 ». */
 type CourseTypeDraft = {
@@ -52,18 +52,11 @@ const EMPTY: CourseTypeDraft = {
 
 const pad = (value: number) => String(value).padStart(2, '0')
 const timeText = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
-const hoursFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2, useGrouping: false })
 
 /** « 09:30 » → 570 ; autre saisie → `null`. */
 function minutesOfTime(text: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(text.trim())
   return match ? Number(match[1]) * 60 + Number(match[2]) : null
-}
-
-/** Nombre saisi (« 60 », « 16,5 », « 16.5 ») ; toute autre saisie → `null`. */
-export function numberOf(text: string): number | null {
-  const cleaned = text.trim()
-  return /^\d+([.,]\d+)?$/.test(cleaned) ? Number(cleaned.replace(',', '.')) : null
 }
 
 function toDraft(courseType: CourseType): CourseTypeDraft {
@@ -73,7 +66,7 @@ function toDraft(courseType: CourseType): CourseTypeDraft {
     start_minute: timeText(courseType.start_minute),
     end_minute: timeText(courseType.end_minute),
     session_weeks: String(courseType.session_weeks),
-    planned_minutes: hoursFormat.format(courseType.planned_minutes / 60),
+    planned_minutes: hoursText(courseType.planned_minutes),
   }
 }
 
@@ -81,14 +74,13 @@ function toDraft(courseType: CourseType): CourseTypeDraft {
 type Schedule = Omit<CourseTypeInput, 'name' | 'weekdays'> & { weekdays: number[] }
 
 function scheduleOf(draft: CourseTypeDraft): Schedule {
-  const hours = numberOf(draft.planned_minutes)
   return {
     weekdays: draft.weekdays.split(',').filter(Boolean).map(Number),
     start_minute: minutesOfTime(draft.start_minute),
     end_minute: minutesOfTime(draft.end_minute),
     session_weeks: numberOf(draft.session_weeks),
     // Volume saisi en heures, envoyé en minutes entières.
-    planned_minutes: hours === null ? null : Math.round(hours * 60),
+    planned_minutes: minutesOfHours(draft.planned_minutes),
   }
 }
 

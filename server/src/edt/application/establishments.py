@@ -27,6 +27,7 @@ from edt.domain.ports import (
     ImageRejectedError,
     LogoConverter,
     RoomRepository,
+    TeacherRepository,
 )
 from edt.domain.text import fold
 
@@ -65,9 +66,11 @@ class EstablishmentService:
         logos: LogoConverter,
         rooms: RoomRepository,
         course_types: CourseTypeRepository,
+        teachers: TeacherRepository,
     ) -> None:
         self._rooms = rooms
         self._course_types = course_types
+        self._teachers = teachers
         self._accounts = accounts
         self._establishments = establishments
         self._clock = clock
@@ -184,4 +187,5 @@ class EstablishmentService:
             self.settings_of(establishment),
             room_count=self._rooms.count(establishment.id),
             course_type_count=self._course_types.count(establishment.id),
+            teacher_count=self._teachers.count_active(establishment.id),
         )
