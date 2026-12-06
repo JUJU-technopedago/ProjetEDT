@@ -23,6 +23,7 @@ from edt.adapters.holidays.japan import JapanCabinetOfficeSource, parse_csv
 from edt.adapters.holidays.python_holidays import (
     PythonHolidaysSource,
     english_names,
+    regions,
     supported_countries,
 )
 from edt.domain.codes import Code
@@ -1148,3 +1149,147 @@ def test_autre_etablissement(
 
 def test_sans_session_401(client: TestClient) -> None:
     assert client.get(_url(), params={"year": 2027}).status_code == 401
+
+
+# --- Story 2.8 : jours fériés d'une région ---------------------------------------------------
+
+DE_NATIONAUX_2027 = {
+    "2027-01-01",
+    "2027-03-26",
+    "2027-03-29",
+    "2027-05-01",
+    "2027-05-06",
+    "2027-05-17",
+    "2027-10-03",
+    "2027-12-25",
+    "2027-12-26",
+}
+
+
+def test_regions_calculees_depuis_python_holidays() -> None:
+    toutes = regions()
+
+    # 38 pays à subdivisions en 0.109 ; France exclue, Belgique et Pays-Bas sans région nommée.
+    assert len(toutes) == 35
+    assert "FR" not in toutes and "AE" not in toutes and "JP" not in toutes
+    allemagne = dict(toutes["DE"])
+    assert allemagne["BY"] == "Bayern" and allemagne["BE"] == "Berlin"
+    # Premier alias du code, sauf un alias qui ressemble à un code (IN TS : « TG »).
+    assert dict(toutes["ES"])["CT"] == "Cataluña"
+    assert dict(toutes["IN"])["TS"] == "Telangana"
+    courts = {("CH", "UR"): "Uri", ("CH", "ZG"): "Zug", ("IN", "GA"): "Goa", ("CV", "SL"): "Sal"}
+    courts |= {("BT", "13"): "Haa", ("FM", "YAP"): "Yap", ("TV", "NUI"): "Nui"}
+    for (pays, code), nom in courts.items():
+        assert dict(toutes[pays])[code] == nom
+    for pays, liste in toutes.items():
+        cls = python_holidays.country_holidays(pays).__class__
+        nommees = set(cls.subdivisions_aliases.values())
+        assert [code for code, _ in liste] == [s for s in cls.subdivisions if s in nommees]
+
+
+def test_regions_sans_villes_ni_zones_scolaires(auth_client: TestClient) -> None:
+    toutes = {pays: dict(liste) for pays, liste in regions().items()}
+
+    assert "Augsburg" not in toutes["DE"]
+    assert "Barcelona" not in toutes["ES"]
+    assert "São Paulo Capital" not in toutes["BR"]
+    assert "South Canterbury" not in toutes["NZ"]
+    assert not {"Andria", "Barletta", "Cesena", "Pesaro", "Trani", "Urbino"} & set(toutes["IT"])
+    assert "BE" not in toutes and "NL" not in toutes
+    pays = {p["code"]: p for p in auth_client.get("/api/countries").json()}
+    assert pays["BE"]["regions"] == [] and pays["NL"]["regions"] == []
+
+
+def test_ville_refusee(lyon: TestClient) -> None:  # noqa: F811
+    response = lyon.put(
+        "/api/establishments/1/settings",
+        json={
+            "name": "A",
+            "country_code": "DE",
+            "holiday_zone": "Augsburg",
+            "overtime_threshold_pct": 0,
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "ZONE_INVALIDE"
+
+
+def test_python_holidays_region() -> None:
+    baviere = {h.date.isoformat() for h in PythonHolidaysSource().fetch("DE", "BY", 2027)}
+    national = {h.date.isoformat() for h in PythonHolidaysSource().fetch("DE", None, 2027)}
+
+    assert national == DE_NATIONAUX_2027
+    assert baviere - national == {"2027-01-06", "2027-05-27", "2027-11-01"}
+
+
+def test_region_choisie(lyon: TestClient, sources: Sources) -> None:  # noqa: F811
+    _regler(lyon, "DE", "BY")
+
+    liste = _annee(lyon)
+
+    assert sources.requests == []
+    assert liste["country_code"] == "DE" and liste["holiday_zone"] == "BY"
+    assert liste["load"]["source"] == "python-holidays"
+    assert set(_dates(liste)) == DE_NATIONAUX_2027 | {"2027-01-06", "2027-05-27", "2027-11-01"}
+    assert all(h["origin"] == "source" for h in liste["holidays"])
+
+
+def test_sans_region(lyon: TestClient) -> None:  # noqa: F811
+    _regler(lyon, "DE")
+
+    liste = _annee(lyon)
+
+    assert liste["holiday_zone"] is None
+    assert set(_dates(liste)) == DE_NATIONAUX_2027
+
+
+def test_changer_de_region(lyon: TestClient, database_path: Path) -> None:  # noqa: F811
+    _regler(lyon, "DE", "BY")
+    _annee(lyon)
+    lyon.delete(f"{_url()}/source/2027-01-01")
+    assert "2027-01-01" not in _dates(_annee(lyon))
+
+    _regler(lyon, "DE", "BE")
+    berlin = _annee(lyon)
+
+    assert "2027-03-08" in _dates(berlin)
+    assert "2027-01-06" not in _dates(berlin)
+    # Corrections de la Bavière non appliquées à Berlin.
+    assert "2027-01-01" in _dates(berlin)
+    assert berlin["deleted"] == []
+    assert query(
+        database_path, "SELECT country_code, holiday_zone FROM holiday_load ORDER BY id"
+    ) == [("DE", "BY"), ("DE", "BE")]
+
+
+def test_pays_sans_region(auth_client: TestClient) -> None:
+    pays = {p["code"]: p for p in auth_client.get("/api/countries").json()}
+
+    assert pays["AE"]["regions"] == []
+    assert pays["FR"]["regions"] == []
+    assert {"code": "BY", "name": "Bayern"} in pays["DE"]["regions"]
+
+
+@pytest.mark.parametrize(("pays", "zone"), [("DE", "XX"), ("DE", "metropole"), ("AE", "BY")])
+def test_region_inconnue(lyon: TestClient, pays: str, zone: str) -> None:  # noqa: F811
+    response = lyon.put(
+        "/api/establishments/1/settings",
+        json={"name": "A", "country_code": pays, "holiday_zone": zone, "overtime_threshold_pct": 0},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "ZONE_INVALIDE"
+    assert lyon.get("/api/establishments/1/settings").json()["country_code"] is None
+
+
+def test_france_inchangee(lyon: TestClient, sources: Sources) -> None:  # noqa: F811
+    _regler(lyon, "FR", "alsace-moselle")
+
+    liste = _annee(lyon)
+
+    # Toujours la source officielle de la zone (absente des réponses enregistrées : repli).
+    assert sources.requests == [
+        "https://calendrier.api.gouv.fr/jours-feries/alsace-moselle/2027.json"
+    ]
+    assert {"2027-03-26", "2027-12-26"} <= set(_dates(liste))

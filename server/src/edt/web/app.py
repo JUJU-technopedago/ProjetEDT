@@ -31,7 +31,7 @@ from edt.adapters.db.repositories import (
     SqlSessionRepository,
     SqlTeacherRepository,
 )
-from edt.adapters.holidays.registry import build_sources, supported_countries
+from edt.adapters.holidays.registry import build_sources, regions, supported_countries
 from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.application.auth import AuthService, SystemClock
@@ -167,6 +167,7 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
             teachers=teacher_repository,
             holidays=holiday_repository,
             countries=supported_countries(),
+            regions=regions(),
         )
         application.state.room_service = RoomService(rooms=room_repository, clock=clock)
         application.state.course_type_service = CourseTypeService(

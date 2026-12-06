@@ -3,6 +3,7 @@ réglages, logo et état des onglets de la page Établissement."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from edt.domain.codes import Code
@@ -71,9 +72,15 @@ class EstablishmentService:
         teachers: TeacherRepository,
         holidays: HolidayRepository,
         countries: frozenset[str],
+        regions: Mapping[str, Sequence[tuple[str, str]]] | None = None,
     ) -> None:
         self._holidays = holidays
         self._countries = countries
+        # Régions par pays : ``(code, nom)`` ; France et pays sans région absents.
+        self._regions = {code: list(items) for code, items in (regions or {}).items()}
+        self._region_codes = {
+            code: frozenset(region for region, _ in items) for code, items in self._regions.items()
+        }
         self._rooms = rooms
         self._course_types = course_types
         self._teachers = teachers
@@ -157,7 +164,12 @@ class EstablishmentService:
     ) -> Establishment:
         """Remplace nom, pays, zone et seuil ; rien n'est écrit si une règle est refusée."""
         settings = validate_settings(
-            name, country_code, holiday_zone, overtime_threshold_pct, self._countries
+            name,
+            country_code,
+            holiday_zone,
+            overtime_threshold_pct,
+            self._countries,
+            self._region_codes,
         )
         updated = self._establishments.update_settings(
             establishment_id, settings, self._clock.now()
@@ -192,6 +204,10 @@ class EstablishmentService:
     def countries(self) -> list[str]:
         """Codes des pays pris en charge, triés."""
         return sorted(self._countries)
+
+    def regions(self, country_code: str) -> list[tuple[str, str]]:
+        """Régions ``(code, nom)`` du pays ; vide pour la France et un pays sans région."""
+        return list(self._regions.get(country_code, ()))
 
     def _holiday_summary(self, establishment: Establishment) -> tuple[int, int] | None:
         """``(année en cours, nombre de jours fériés effectifs)`` si l'année en cours est

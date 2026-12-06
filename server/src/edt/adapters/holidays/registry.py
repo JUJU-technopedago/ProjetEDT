@@ -11,11 +11,12 @@ from edt.adapters.holidays.japan import JapanCabinetOfficeSource
 from edt.adapters.holidays.python_holidays import (
     PythonHolidaysSource,
     english_names,
+    regions,
     supported_countries,
 )
 from edt.domain.ports import HolidaySource
 
-__all__ = ["HolidaySources", "build_sources", "supported_countries"]
+__all__ = ["HolidaySources", "build_sources", "regions", "supported_countries"]
 
 # Délai d'une requête vers une source officielle, au-delà : repli.
 TIMEOUT_SECONDS = 10.0

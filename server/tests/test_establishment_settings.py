@@ -153,6 +153,36 @@ def test_liste_des_pays(auth_client: TestClient) -> None:
     par_code = {p["code"]: p["holiday_zones"] for p in pays}
     assert par_code["FR"] == list(FRANCE_HOLIDAY_ZONES)
     assert par_code["DE"] == []
+    # Story 2.8 : régions calculées depuis python-holidays, vides pour la France.
+    regions = {p["code"]: p["regions"] for p in pays}
+    assert regions["FR"] == []
+    assert regions["AE"] == []
+    assert regions["DE"][:2] == [
+        {"code": "BB", "name": "Brandenburg"},
+        {"code": "BE", "name": "Berlin"},
+    ]
+
+
+def test_region_validee_par_le_domaine() -> None:
+    regions = {"DE": ["BY", "BE"]}
+
+    assert _validate_settings("A", "DE", "BY", 0, SUPPORTED_COUNTRIES, regions).holiday_zone == "BY"
+    assert _validate_settings("A", "DE", None, 0, SUPPORTED_COUNTRIES, regions).holiday_zone is None
+    for pays, zone in (("DE", "XX"), ("AE", "BY"), ("FR", "BY")):
+        with pytest.raises(EstablishmentRuleError) as exc:
+            _validate_settings("A", pays, zone, 0, SUPPORTED_COUNTRIES, regions)
+        assert exc.value.code is Code.ZONE_INVALIDE
+
+
+def test_enregistrer_une_region(lyon: TestClient, database_path: Path) -> None:
+    response = lyon.put(
+        "/api/establishments/1/settings",
+        json={**REGLAGES_LYON, "country_code": "DE", "holiday_zone": "BY"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["holiday_zone"] == "BY"
+    assert _ligne(database_path)[1:3] == ("DE", "BY")
 
 
 # --- Entrée non réglée -----------------------------------------------------------------
@@ -241,6 +271,8 @@ def test_pays_hors_france_sans_zone(lyon: TestClient) -> None:
         ({"holiday_zone": None}, "ZONE_INVALIDE"),
         ({"holiday_zone": "atlantide"}, "ZONE_INVALIDE"),
         ({"country_code": "DE", "holiday_zone": "metropole"}, "ZONE_INVALIDE"),
+        ({"country_code": "DE", "holiday_zone": "XX"}, "ZONE_INVALIDE"),
+        ({"country_code": "AE", "holiday_zone": "BY"}, "ZONE_INVALIDE"),
         ({"country_code": "XX"}, "PAYS_NON_SUPPORTE"),
         ({"country_code": None}, "PAYS_NON_SUPPORTE"),
         ({"name": ""}, "NOM_ETABLISSEMENT_INVALIDE"),

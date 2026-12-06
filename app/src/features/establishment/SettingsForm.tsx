@@ -25,6 +25,9 @@ const FIELD_OF_CODE: Record<string, Field> = {
 
 const FRANCE = 'FR'
 
+/** Option « Aucune région » de la liste des régions (envoyée `null`). */
+const NO_REGION = '__aucune-region__'
+
 /** Zones de jours fériés de la France (`calendrier.api.gouv.fr`) ; code inconnu affiché tel quel. */
 const ZONE_LABELS: Record<string, string> = {
   metropole: 'app.pages.establishment.zones.metropole',
@@ -96,7 +99,7 @@ function FormField({
 }
 
 /**
- * Onglet Réglages : nom, pays, zone (France), seuil ; « Enregistrer », seul bouton
+ * Onglet Réglages : nom, pays, zone (France) ou région (pays qui en a), seuil ; « Enregistrer », seul bouton
  * principal, actif dès qu'une valeur change. Un refus s'écrit sous son champ, la saisie
  * reste en place ; un succès rafraîchit la marque, la liste et les onglets.
  */
@@ -128,10 +131,27 @@ export function SettingsForm({
   const zoneOptions = zones.map((zone) => ({ value: zone, label: ZONE_LABELS[zone] ? t(ZONE_LABELS[zone]) : zone }))
 
   const isFrance = draft.country === FRANCE
+  // Régions du pays choisi (python-holidays) : vide pour la France et un pays sans région.
+  const regions = useMemo(
+    () => (isFrance ? [] : (countries.find((country) => country.code === draft.country)?.regions ?? [])),
+    [countries, draft.country, isFrance],
+  )
+  const hasRegions = regions.length > 0
+  const regionOptions = useMemo(
+    () => [
+      { value: NO_REGION, label: t('app.pages.establishment.settings.regionNone') },
+      ...regions
+        .map((region) => ({ value: region.code, label: region.name }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'fr')),
+    ],
+    [regions],
+  )
+  // Zone (France) ou région : seul champ porté par `holiday_zone`.
+  const hasZoneField = isFrance || hasRegions
   const changed =
     draft.name !== saved.name ||
     draft.country !== saved.country ||
-    (isFrance && draft.zone !== saved.zone) ||
+    (hasZoneField && draft.zone !== saved.zone) ||
     draft.threshold !== saved.threshold
   if (settings !== source) {
     setSource(settings)
@@ -161,7 +181,7 @@ export function SettingsForm({
       {
         name: draft.name,
         country_code: draft.country,
-        holiday_zone: isFrance ? draft.zone : null,
+        holiday_zone: hasZoneField ? draft.zone : null,
         overtime_threshold_pct: thresholdValue(draft.threshold),
       },
       {
@@ -195,7 +215,10 @@ export function SettingsForm({
             id={`${id}-country`}
             options={countryOptions}
             value={draft.country}
-            onValueChange={(value) => update({ country: value })}
+            onValueChange={(value) => {
+              // Changer de pays remet la zone ou la région à vide (sauf retour au pays enregistré).
+              if (value !== draft.country) update({ country: value, zone: value === saved.country ? saved.zone : null })
+            }}
             placeholder={t('app.pages.establishment.settings.countryPlaceholder')}
             searchPlaceholder={t('app.pages.establishment.settings.countrySearch')}
             aria-labelledby={`${id}-country-label`}
@@ -214,6 +237,22 @@ export function SettingsForm({
               onValueChange={(value) => update({ zone: value })}
               placeholder={t('app.pages.establishment.settings.zonePlaceholder')}
               aria-labelledby={`${id}-zone-label`}
+              aria-describedby={describedBy}
+              aria-invalid={errorFor('zone') ? true : undefined}
+            />
+          )}
+        </FormField>
+      )}
+      {hasRegions && (
+        <FormField id={`${id}-region`} label={t('app.pages.establishment.settings.region')} error={errorFor('zone')}>
+          {(describedBy) => (
+            <Combobox
+              id={`${id}-region`}
+              options={regionOptions}
+              value={draft.zone ?? NO_REGION}
+              onValueChange={(value) => update({ zone: value === NO_REGION ? null : value })}
+              searchPlaceholder={t('app.pages.establishment.settings.regionSearch')}
+              aria-labelledby={`${id}-region-label`}
               aria-describedby={describedBy}
               aria-invalid={errorFor('zone') ? true : undefined}
             />

@@ -218,11 +218,20 @@ def get_tabs(establishment: Active, service: Service) -> list[TabStatusResponse]
 countries_router = APIRouter(tags=["establishments"])
 
 
+class RegionResponse(BaseModel):
+    """Région d'un pays (subdivision nommée de python-holidays) : code et nom."""
+
+    code: str
+    name: str
+
+
 class CountryResponse(BaseModel):
-    """Pays pris en charge ; ``holiday_zones`` non vide pour la France seulement."""
+    """Pays pris en charge ; ``holiday_zones`` non vide pour la France seulement ;
+    ``regions`` vide pour la France et les pays sans région."""
 
     code: str
     holiday_zones: list[str]
+    regions: list[RegionResponse]
 
 
 @countries_router.get(
@@ -232,7 +241,11 @@ def list_countries(service: Service) -> list[CountryResponse]:
     """Pays couverts par python-holidays (liste calculée), triés par code."""
     return [
         CountryResponse(
-            code=code, holiday_zones=list(FRANCE_HOLIDAY_ZONES) if code == FRANCE else []
+            code=code,
+            holiday_zones=list(FRANCE_HOLIDAY_ZONES) if code == FRANCE else [],
+            regions=[
+                RegionResponse(code=region, name=name) for region, name in service.regions(code)
+            ],
         )
         for code in service.countries()
     ]

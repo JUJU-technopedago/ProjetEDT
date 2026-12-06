@@ -607,13 +607,16 @@ export interface components {
         };
         /**
          * CountryResponse
-         * @description Pays pris en charge ; ``holiday_zones`` non vide pour la France seulement.
+         * @description Pays pris en charge ; ``holiday_zones`` non vide pour la France seulement ;
+         *     ``regions`` vide pour la France et les pays sans région.
          */
         CountryResponse: {
             /** Code */
             code: string;
             /** Holiday Zones */
             holiday_zones: string[];
+            /** Regions */
+            regions: components["schemas"]["RegionResponse"][];
         };
         /**
          * CourseTypeDraft
@@ -868,6 +871,16 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /**
+         * RegionResponse
+         * @description Région d'un pays (subdivision nommée de python-holidays) : code et nom.
+         */
+        RegionResponse: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
         };
         /**
          * RestoreCourseTypeRequest

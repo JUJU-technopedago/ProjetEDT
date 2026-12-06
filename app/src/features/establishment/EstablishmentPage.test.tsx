@@ -16,8 +16,16 @@ type Settings = {
 }
 
 const COUNTRIES = [
-  { code: 'DE', holiday_zones: [] },
-  { code: 'FR', holiday_zones: ['metropole', 'alsace-moselle'] },
+  { code: 'AE', holiday_zones: [], regions: [] },
+  {
+    code: 'DE',
+    holiday_zones: [],
+    regions: [
+      { code: 'BE', name: 'Berlin' },
+      { code: 'BY', name: 'Bayern' },
+    ],
+  },
+  { code: 'FR', holiday_zones: ['metropole', 'alsace-moselle'], regions: [] },
 ]
 
 const TABS = ['types-de-cours', 'salles', 'professeurs', 'jours-feries']
@@ -402,6 +410,99 @@ describe('formulaire Réglages', () => {
     expect(server.puts[0]).toMatchObject({ country_code: 'DE', holiday_zone: null })
   })
 
+  it('pays avec régions : liste « Région », « Aucune région » par défaut, région envoyée', async () => {
+    const server = fakeServer({ configured: true })
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('combobox', { name: 'Pays' }))
+    await user.click(await screen.findByRole('option', { name: 'Allemagne' }))
+    const region = screen.getByRole('combobox', { name: 'Région' })
+    expect(region.textContent).toBe('Aucune région')
+    await user.click(region)
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual(['Aucune région', 'Bayern', 'Berlin'])
+    await user.click(screen.getByRole('option', { name: 'Bayern' }))
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(server.puts).toHaveLength(1))
+    expect(server.puts[0]).toMatchObject({ country_code: 'DE', holiday_zone: 'BY' })
+  })
+
+  it('« Aucune région » : envoyée nulle', async () => {
+    const server = fakeServer({ configured: true })
+    server.settings = { ...server.settings, country_code: 'DE', holiday_zone: 'BY' }
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    const region = await screen.findByRole('combobox', { name: 'Région' })
+    expect(region.textContent).toBe('Bayern')
+    await user.click(region)
+    await user.click(await screen.findByRole('option', { name: 'Aucune région' }))
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(server.puts).toHaveLength(1))
+    expect(server.puts[0]).toMatchObject({ country_code: 'DE', holiday_zone: null })
+  })
+
+  it('pays sans région : pas de liste « Région » ; changer de pays remet la région à vide', async () => {
+    const server = fakeServer({ configured: true })
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+    const choose = async (country: string) => {
+      await user.click(screen.getByRole('combobox', { name: 'Pays' }))
+      await user.click(await screen.findByRole('option', { name: country }))
+    }
+
+    await screen.findByRole('combobox', { name: 'Zone des jours fériés' })
+    await choose('Allemagne')
+    await user.click(screen.getByRole('combobox', { name: 'Région' }))
+    await user.click(await screen.findByRole('option', { name: 'Bayern' }))
+    await choose('Émirats arabes unis')
+    expect(screen.queryByRole('combobox', { name: 'Région' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Zone des jours fériés' })).toBeNull()
+
+    await choose('Allemagne')
+    expect(screen.getByRole('combobox', { name: 'Région' }).textContent).toBe('Aucune région')
+    await choose('Émirats arabes unis')
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(server.puts).toHaveLength(1))
+    expect(server.puts[0]).toMatchObject({ country_code: 'AE', holiday_zone: null })
+  })
+
+  it('retour au pays enregistré : sa région revient, rien à enregistrer', async () => {
+    const server = fakeServer({ configured: true })
+    server.settings = { ...server.settings, country_code: 'DE', holiday_zone: 'BY' }
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    await screen.findByRole('combobox', { name: 'Région' })
+    await user.click(screen.getByRole('combobox', { name: 'Pays' }))
+    await user.click(await screen.findByRole('option', { name: 'Émirats arabes unis' }))
+    await user.click(screen.getByRole('combobox', { name: 'Pays' }))
+    await user.click(await screen.findByRole('option', { name: 'Allemagne' }))
+
+    expect(screen.getByRole('combobox', { name: 'Région' }).textContent).toBe('Bayern')
+    expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('ZONE_INVALIDE pour une région : message sous le champ Région', async () => {
+    const server = fakeServer({ configured: true })
+    server.settings = { ...server.settings, country_code: 'DE', holiday_zone: 'BY' }
+    server.refuse = { code: 'ZONE_INVALIDE' }
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    const name = await screen.findByLabelText("Nom de l'établissement")
+    await user.type(name, ' 2')
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    const error = await screen.findByText('Zone ou région inconnue : choisir une zone pour la France, ou une région du pays.')
+    const region = screen.getByRole('combobox', { name: 'Région' })
+    expect(region.getAttribute('aria-invalid')).toBe('true')
+    expect(region.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+  })
+
   it('refus du serveur : erreur sous le champ, saisie conservée', async () => {
     fakeServer({ configured: true })
     renderApp('/e/1/etablissement')
@@ -433,7 +534,7 @@ describe('formulaire Réglages : refus et resynchronisation', () => {
     await user.type(name, ' 2')
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 
-    const message = 'Choisir une zone pour la France (et seulement pour la France).'
+    const message = 'Zone ou région inconnue : choisir une zone pour la France, ou une région du pays.'
     const error = await screen.findByText(message)
     const zone = screen.getByRole('combobox', { name: 'Zone des jours fériés' })
     expect(zone.getAttribute('aria-invalid')).toBe('true')

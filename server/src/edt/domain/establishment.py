@@ -3,12 +3,14 @@
 Un établissement est **réglé** quand son pays l'est. Les pays pris en charge sont ceux que
 couvre la source de jours fériés de repli (python-holidays) : la liste est calculée par
 l'adaptateur et passée aux règles ; les libellés viennent de la SPA (``Intl.DisplayNames``).
-Seule la France a des zones (``calendrier.api.gouv.fr/jours-feries/<zone>``).
+Seule la France a des zones (``calendrier.api.gouv.fr/jours-feries/<zone>``). Ailleurs,
+``holiday_zone`` porte la région facultative (subdivision de python-holidays : liste
+calculée par l'adaptateur et passée aux règles, comme les pays).
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -75,16 +77,19 @@ def validate_settings(
     holiday_zone: str | None,
     overtime_threshold_pct: object,
     supported_countries: Collection[str],
+    regions: Mapping[str, Collection[str]] | None = None,
 ) -> EstablishmentSettings:
     """Réglages saisis, validés dans l'ordre du formulaire ; ``supported_countries`` : codes
-    pris en charge. Lève :class:`EstablishmentRuleError`."""
+    pris en charge ; ``regions`` : codes des régions par pays (France exclue). Lève
+    :class:`EstablishmentRuleError`."""
     cleaned = clean_name(name)
     if country_code not in supported_countries:
         raise EstablishmentRuleError(Code.PAYS_NON_SUPPORTE, {"country_code": country_code})
     if country_code == FRANCE:
         if holiday_zone not in FRANCE_HOLIDAY_ZONES:
             raise EstablishmentRuleError(Code.ZONE_INVALIDE)
-    elif holiday_zone is not None:
+    elif holiday_zone is not None and holiday_zone not in (regions or {}).get(country_code, ()):
+        # Région facultative ; inconnue du pays (ou pays sans région) : refusée.
         raise EstablishmentRuleError(Code.ZONE_INVALIDE)
     # ``bool`` est un ``int`` en Python : refusé aussi.
     if (
