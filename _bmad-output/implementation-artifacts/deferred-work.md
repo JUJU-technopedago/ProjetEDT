@@ -50,3 +50,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-4-gerer-les-professeurs-et-leurs-niveaux.md`
   summary: `edt teachers anonymize` ne touche pas les sauvegardes distantes ni les copies pré-migration : le nom y reste jusqu'à leur purge ; à documenter ou traiter (rétention, RGPD).
   evidence: Sauvegardes chiffrées et copies `pre-migration-*` conservées telles quelles (stories 1.4/1.5).
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-5-saisir-les-indisponibilites-recurrentes-sur-une-grille.md`
+  summary: Réglage d'établissement « Pas de saisie des horaires » (`time_step_minutes`, 30 min ou 1 h, 30 par défaut) dans l'onglet Réglages, appliqué à la grille des indisponibilités (15 lignes à 1 h) et aux heures des absences (2.7) ; passage à 1 h refusé (`PAS_HORAIRE_INCOMPATIBLE`, nombre de professeurs) tant qu'une plage n'est pas alignée sur l'heure, sans arrondi silencieux ; valeur hors {30, 60} refusée (`PAS_HORAIRE_INVALIDE`).
+  evidence: Décision de Julien du 2026-12-06 ; séparé de la 2.5 pour tenir la taille de spec. À faire après la 2.5 et avant la 2.7.

@@ -25,7 +25,8 @@ Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de l
 - **Indisponibilités récurrentes :** un professeur est **disponible par défaut** ; on saisit seulement les créneaux hebdomadaires où il ne peut pas enseigner. Sans indisponibilité : « Toujours disponible ».
 - **Absences :** saisies à n'importe quelles dates, y compris sur plusieurs mois : « Un jour » (journée entière par défaut, ou plage horaire) ou « Une période » (journées entières par défaut, heure de départ le premier jour et heure de retour le dernier jour possibles). Une seule donnée, sans type ni motif : rien ne distingue un congé d'une indisponibilité ponctuelle (minimisation RGPD).
 - **Jours fériés :** chargés automatiquement pour (pays, année), source et date de consultation affichées ; ajout, suppression et correction manuels qui priment toujours ; source injoignable signalée, saisie manuelle toujours possible.
-- **Points ouverts (à trancher dans la spec de la 2.7) :** sort des absences qui se chevauchent (fusion, refus ou acceptation) ; pas de saisie des heures (5 min ou 30 min).
+- **Pas de saisie des horaires (décision de Julien, story à part après la 2.5) :** réglage d'établissement `time_step_minutes`, 30 min ou 1 h (30 par défaut), commun à la grille des indisponibilités et aux heures des absences.
+- **Point ouvert (à trancher dans la spec de la 2.7) :** sort des absences qui se chevauchent (fusion, refus ou acceptation).
 
 ## Technical Decisions
 
