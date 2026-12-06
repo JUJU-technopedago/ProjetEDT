@@ -82,7 +82,7 @@ NFR12 (Coût) : budget d'hébergement modeste, adapté à quelques établissemen
 - AD-9 : le serveur renvoie des `{code, params}` ; registre `domain/codes.py` ; catalogue unique `i18n/fr.json` partagé SPA/exports ; suffixes de paramètres `_date`, `_minute`, `_minutes`, `_pct` ; test CI de couverture du catalogue.
 - AD-10 : heure locale de l'établissement sans fuseau ; dates ISO ; heures et durées en minutes entières ; jours ISO (1 = lundi).
 - AD-11 : séances calculées (fonction pure de `domain/lessons`), clé `(group_id, date, start_minute)` ; rattrapages déterminés avant résolution, l'allongement ne change que l'heure de fin ; modifier les horaires d'une session planifiée supprime ses affectations après confirmation ; avertissements non bloquants ; affectation orpheline = violation `SEANCE_INEXISTANTE`.
-- AD-12 : un adaptateur `HolidaySource` par source (calendrier.api.gouv.fr par zone pour la France, Nager.Date v4 ailleurs) ; chargement une fois par (établissement, pays, année) dans `holiday_load` ; corrections propres à l'établissement, stockées à part et prioritaires (`effective(année)`) ; création de mois refusée si l'année n'est pas chargée (`JOURS_FERIES_NON_CHARGES`) sauf saisie manuelle confirmée ; aucun appel réseau pendant la génération.
+- AD-12 : un adaptateur `HolidaySource` par source (calendrier.api.gouv.fr par zone pour la France, CSV du Cabinet Office pour le Japon, python-holidays ailleurs et en repli ; dates lunaires « à confirmer ») ; chargement une fois par (établissement, pays, année) dans `holiday_load` ; corrections propres à l'établissement, stockées à part et prioritaires (`effective(année)`) ; création de mois refusée si l'année n'est pas chargée (`JOURS_FERIES_NON_CHARGES`) sauf saisie manuelle confirmée ; aucun appel réseau pendant la génération.
 - AD-13 : projection unique `PlanningView` pour le tableau et `ExportView` ; rendu XlsxWriter et WeasyPrint (A4 paysage) ; nom et logo de l'établissement et mention de vérification sur chaque export ; police Inter intégrée aux PDF (Aptos jamais servie).
 - AD-14 : SQLite unique (WAL, clés étrangères), logo inclus (PNG/SVG ≤ 1 Mo, SVG converti en PNG) ; migrations Alembic seules, sauvegarde avant migration ; sauvegarde quotidienne chiffrée vers un S3 en UE, rétention 30 jours, script `deploy/restore` testé en CI ; professeurs archivés et anonymisables (RGPD).
 - AD-15 : `deploy/compose.yaml` avec `caddy` (HTTPS Let's Encrypt, `EDT_DOMAIN`), `server` (FastAPI 1 worker, SPA sur `/`, API sur `/api`), `backup` ; volume nommé pour SQLite ; configuration par variables `EDT_*` ; image `python:3.14-slim` multi-arch (arm64, amd64) publiée sur GHCR ; mise à jour par `docker compose pull && up -d` ; proxy Vite en dev, jamais de CORS ; cible Oracle Cloud Always Free UE.
@@ -553,7 +553,7 @@ afin de ne jamais planifier une séance un jour de fermeture.
 
 **Étant donné** un autre pays
 **Quand** l'année est chargée
-**Alors** l'adaptateur Nager.Date v4 est utilisé et ne retient que les jours fériés nationaux ou ceux de la subdivision réglée
+**Alors** la source gouvernementale est utilisée si elle existe (CSV du Cabinet Office pour le Japon), sinon python-holidays, qui ne retient que les jours fériés nationaux (régions : story suivante)
 
 **Étant donné** la liste d'une année (UX-DR17)
 **Quand** j'ajoute, supprime ou corrige une date

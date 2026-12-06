@@ -53,3 +53,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-5-saisir-les-indisponibilites-recurrentes-sur-une-grille.md`
   summary: Réglage d'établissement « Pas de saisie des horaires » (`time_step_minutes`, 30 min ou 1 h, 30 par défaut) dans l'onglet Réglages, appliqué à la grille des indisponibilités (15 lignes à 1 h) et aux heures des absences (2.7) ; passage à 1 h refusé (`PAS_HORAIRE_INCOMPATIBLE`, nombre de professeurs) tant qu'une plage n'est pas alignée sur l'heure, sans arrondi silencieux ; valeur hors {30, 60} refusée (`PAS_HORAIRE_INVALIDE`).
   evidence: Décision de Julien du 2026-12-06 ; séparé de la 2.5 pour tenir la taille de spec. À faire après la 2.5 et avant la 2.7.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-6-charger-et-corriger-les-jours-feries.md`
+  summary: Jours fériés régionaux : généraliser la zone française en région ISO 3166-2 (DE-BY, ES-CT, US-CA, CA-QC, AU-NSW…) choisie dans Réglages, chargée par python-holidays (`subdiv`).
+  evidence: Décision de Julien du 2026-12-06 : story à part, juste après la 2.6 ; les fêtes locales s'ajoutent à la main en attendant.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-6-charger-et-corriger-les-jours-feries.md`
+  summary: Jours travaillés exceptionnels (samedis ou dimanches travaillés en Chine, 调休), chargés depuis la source et corrigeables, pris en compte par la génération.
+  evidence: Décision de Julien du 2026-12-06 : story à part, avant l'epic 4 ; Nager.Date ne les donne pas, python-holidays les a jusqu'en 2026 au moins (notice gov.cn publiée début novembre).
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-6-charger-et-corriger-les-jours-feries.md`
+  summary: Férié décalé au dernier moment (Aïd confirmé la veille) dans un mois déjà créé ou généré : corriger dans « Fériés et rattrapages » et proposer le déplacement des séances touchées.
+  evidence: Un mois copie les fériés à sa création et l'établissement ne le modifie jamais (AD-12, autonomie des mois) ; besoin soulevé par Julien le 2026-12-06 ; relève des epics 3 et 7.

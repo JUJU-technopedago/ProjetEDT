@@ -169,7 +169,8 @@ flowchart LR
 - **Rule :**
   - **Sources :** il y a un port `HolidaySource` par source.
     - **France :** `calendrier.api.gouv.fr/jours-feries/<zone>`. La zone (`metropole`, `alsace-moselle`…) est un réglage de l'établissement.
-    - **Autres pays :** Nager.Date v4, `https://nagerholidays.com/api/v4/Holidays/<pays>/<année>`, URL vérifiée le 29/11/2026. L'adaptateur fait la correspondance des champs v4 et ne retient que les jours fériés nationaux, ou ceux qui ont la subdivision réglée.
+    - **Japon :** CSV du Cabinet Office (`https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv`, Shift_JIS), pour les années qu'il contient.
+    - **Autres pays, et repli si une source officielle est injoignable ou n'a pas l'année :** la bibliothèque python-holidays (MIT), embarquée dans le serveur, en version figée ; jours nationaux seulement ; les dates islamiques estimées sont stockées « à confirmer ». Nager.Date est abandonné (sponsoring exigé pour un usage commercial, Golfe et Proche-Orient non couverts). Décision du 2026-12-06, après recherche des sources gouvernementales.
   - **Chargement :** il se fait sur demande, une fois par `(établissement, pays, année)`, dans une table `holiday_load` qui garde la source et la date de consultation.
   - **Corrections :** propres à chaque établissement, elles sont stockées à part, indexées par date seule, et elles gagnent toujours. La liste effective est calculée par une seule fonction, `effective(année)`.
   - **Création d'un mois :** si l'année n'a jamais été chargée, la création est refusée (`JOURS_FERIES_NON_CHARGES`), sauf confirmation explicite d'une saisie manuelle.
@@ -394,7 +395,7 @@ erDiagram
 | Réglage fin du solveur (workers, budget par niveau) | Dépend des mesures sur 2 OCPU ARM | Premier test de performance |
 | Hébergeur S3 de la sauvegarde | Interchangeable derrière `EDT_BACKUP_*`, pourvu qu'il soit en UE (AD-14) | Mise en production |
 | Nom de domaine | Exigé par Let's Encrypt (`EDT_DOMAIN`) ; un sous-domaine de l'Alliance ou un sous-domaine gratuit | Mise en production |
-| Conditions d'utilisation de Nager.Date v4 | À lire avant la production ; le repli est la saisie manuelle | Mise en production |
+| Conditions d'utilisation de Nager.Date v4 | Sans objet depuis le 2026-12-06 : Nager.Date remplacé par python-holidays (MIT) | — |
 | Garantie contre la récupération Oracle | Rien d'officiel ne promet que le paiement à l'usage l'évite ; la sauvegarde et le plan B en limitent l'impact | Si une instance est récupérée |
 | Récupération du mot de passe oublié | Réinitialisation par la CLI `edt create-account --reset` | Epic 8 (courriel) |
 | Supervision et alertes | Pas d'astreinte (NFR disponibilité) ; journaux stdout | Diffusion à d'autres Alliances |
