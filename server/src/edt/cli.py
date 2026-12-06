@@ -33,11 +33,13 @@ from edt.adapters.db.repositories import (
     SqlAccountRepository,
     SqlCourseTypeRepository,
     SqlEstablishmentRepository,
+    SqlHolidayRepository,
     SqlRoomRepository,
     SqlSessionRepository,
     SqlTeacherRepository,
 )
 from edt.adapters.db.snapshot import SqliteBackupDatabase
+from edt.adapters.holidays.registry import supported_countries
 from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.adapters.storage.s3 import S3BackupStorage
@@ -170,6 +172,8 @@ def _establishment_service() -> Iterator[EstablishmentService]:
             rooms=SqlRoomRepository(session_factory),
             course_types=SqlCourseTypeRepository(session_factory),
             teachers=SqlTeacherRepository(session_factory),
+            holidays=SqlHolidayRepository(session_factory),
+            countries=supported_countries(),
         )
     finally:
         engine.dispose()

@@ -8,6 +8,8 @@ dependencies = [
     "argon2-cffi~=25.1",
     "boto3~=1.44",
     "fastapi~=0.165",
+    "holidays==0.109",
+    "httpx~=0.29",
     "pillow~=13.0",
     "pyrage~=1.4",
     "resvg-py~=0.5.0",
@@ -21,7 +23,6 @@ edt = "edt.cli:main"
 [dependency-groups]
 dev = [
     "pytest",
-    "httpx",
     "import-linter~=2.17",
 ]
 
@@ -183,4 +184,24 @@ source_modules = [
     "edt.adapters.exports",
 ]
 forbidden_modules = ["resvg_py", "PIL"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "python-holidays seulement dans adapters.holidays"
+type = "forbidden"
+source_modules = [
+    "edt.domain",
+    "edt.application",
+    "edt.web",
+    "edt.config",
+    "edt.cli",
+    "edt.adapters.db",
+    "edt.adapters.storage",
+    "edt.adapters.crypto",
+    "edt.adapters.security",
+    "edt.adapters.solver",
+    "edt.adapters.exports",
+    "edt.adapters.images",
+]
+forbidden_modules = ["holidays"]
 allow_indirect_imports = true

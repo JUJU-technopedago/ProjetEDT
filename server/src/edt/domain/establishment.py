@@ -1,13 +1,14 @@
 """Règles des réglages d'un établissement (story 2.1) : nom, pays, zone, seuil, logo.
 
-Un établissement est **réglé** quand son pays l'est. Les pays pris en charge sont la
-France (jours fériés de ``calendrier.api.gouv.fr``, par zone) et ceux de Nager.Date
-(fériés nationaux) ; la liste est figée ici, les libellés viennent de la SPA
-(``Intl.DisplayNames``).
+Un établissement est **réglé** quand son pays l'est. Les pays pris en charge sont ceux que
+couvre la source de jours fériés de repli (python-holidays) : la liste est calculée par
+l'adaptateur et passée aux règles ; les libellés viennent de la SPA (``Intl.DisplayNames``).
+Seule la France a des zones (``calendrier.api.gouv.fr/jours-feries/<zone>``).
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,18 +39,6 @@ FRANCE_HOLIDAY_ZONES: tuple[str, ...] = (
     "saint-pierre-et-miquelon",
     "wallis-et-futuna",
 )
-
-# France plus les pays de Nager.Date (codes ISO 3166-1 alpha-2).
-SUPPORTED_COUNTRIES: frozenset[str] = frozenset(
-    """
-    AD AL AM AR AT AU AX BA BB BE BG BJ BO BR BS BW BY BZ CA CD CG CH CL CN CO CR CU CY
-    CZ DE DK DO EC EE EG ES FI FO FR GA GB GD GE GG GH GI GL GM GR GT GY HK HN HR HT HU
-    ID IE IM IS IT JE JM JP KE KR KZ LI LS LT LU LV MA MC MD ME MG MK MN MS MT MX MZ NA
-    NE NG NI NL NO NZ PA PE PG PH PL PR PT PY RO RS RU SE SG SI SJ SK SM SR SV TN TR UA
-    US UY VA VE VN ZA ZW
-    """.split()
-)
-
 
 class EstablishmentRuleError(Exception):
     """Règle refusée : porte le ``code`` du registre et ses ``params``."""
@@ -85,10 +74,12 @@ def validate_settings(
     country_code: str | None,
     holiday_zone: str | None,
     overtime_threshold_pct: object,
+    supported_countries: Collection[str],
 ) -> EstablishmentSettings:
-    """Réglages saisis, validés dans l'ordre du formulaire ; lève :class:`EstablishmentRuleError`."""
+    """Réglages saisis, validés dans l'ordre du formulaire ; ``supported_countries`` : codes
+    pris en charge. Lève :class:`EstablishmentRuleError`."""
     cleaned = clean_name(name)
-    if country_code not in SUPPORTED_COUNTRIES:
+    if country_code not in supported_countries:
         raise EstablishmentRuleError(Code.PAYS_NON_SUPPORTE, {"country_code": country_code})
     if country_code == FRANCE:
         if holiday_zone not in FRANCE_HOLIDAY_ZONES:
@@ -149,9 +140,11 @@ def tab_statuses(
     room_count: int,
     course_type_count: int,
     teacher_count: int,
+    holidays: tuple[int, int] | None = None,
 ) -> list[TabStatus]:
-    """État des cinq onglets ; ``teacher_count`` ne compte que les professeurs actifs. Les
-    jours fériés (story 2.6) sont encore « à faire »."""
+    """État des cinq onglets ; ``teacher_count`` ne compte que les professeurs actifs.
+    ``holidays`` : ``(année en cours, nombre de jours fériés effectifs)`` quand cette année
+    est chargée pour le pays et la zone de l'établissement, ``None`` sinon."""
     if is_configured(settings):
         first = TabStatus(
             TAB_SETTINGS,
@@ -176,6 +169,13 @@ def tab_statuses(
         elif tab == TAB_TEACHERS and teacher_count > 0:
             statuses.append(
                 TabStatus(tab, STATE_DONE, Code.ONGLET_PROFESSEURS_FAIT, {"count": teacher_count})
+            )
+        elif tab == TAB_HOLIDAYS and holidays is not None:
+            year, count = holidays
+            statuses.append(
+                TabStatus(
+                    tab, STATE_DONE, Code.ONGLET_JOURS_FERIES_FAIT, {"count": count, "year": year}
+                )
             )
         else:
             statuses.append(TabStatus(tab, STATE_TODO, Code.ONGLET_A_FAIRE, {}))

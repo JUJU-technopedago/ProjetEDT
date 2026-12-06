@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -31,9 +32,24 @@ def database_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[P
     get_settings.cache_clear()
 
 
+def _no_network(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("aucun appel réseau pendant les tests", request=request)
+
+
+# Les sources officielles de jours fériés ne sortent jamais sur le réseau en test : une
+# requête non prévue échoue comme une source injoignable.
+NO_NETWORK = httpx.MockTransport(_no_network)
+
+
 @pytest.fixture
-def app(database_path: Path) -> FastAPI:
-    return create_app(Settings(database_path=database_path))
+def holiday_transport() -> httpx.BaseTransport:
+    """Transport des sources officielles ; à redéfinir pour servir des réponses enregistrées."""
+    return NO_NETWORK
+
+
+@pytest.fixture
+def app(database_path: Path, holiday_transport: httpx.BaseTransport) -> FastAPI:
+    return create_app(Settings(database_path=database_path), holiday_transport=holiday_transport)
 
 
 @pytest.fixture

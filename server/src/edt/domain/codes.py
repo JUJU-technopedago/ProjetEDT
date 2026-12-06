@@ -71,6 +71,15 @@ class Code(StrEnum):
     # Story 2.5 : indisponibilités récurrentes (``params.field`` et ``params.index``).
     INDISPONIBILITE_INVALIDE = "INDISPONIBILITE_INVALIDE"
 
+    # Story 2.6 : jours fériés (refus avec ``params.field``).
+    PAYS_NON_REGLE = "PAYS_NON_REGLE"
+    ANNEE_INVALIDE = "ANNEE_INVALIDE"
+    NOM_FERIE_INVALIDE = "NOM_FERIE_INVALIDE"
+    PERIODE_FERIE_INVALIDE = "PERIODE_FERIE_INVALIDE"
+    DATE_FERIE_INVALIDE = "DATE_FERIE_INVALIDE"
+    DATE_FERIE_OCCUPEE = "DATE_FERIE_OCCUPEE"
+    ONGLET_JOURS_FERIES_FAIT = "ONGLET_JOURS_FERIES_FAIT"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

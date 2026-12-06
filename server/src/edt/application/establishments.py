@@ -17,6 +17,7 @@ from edt.domain.establishment import (
     tab_statuses,
     validate_settings,
 )
+from edt.domain.holidays import effective
 from edt.domain.ports import (
     AccountRepository,
     Clock,
@@ -24,6 +25,7 @@ from edt.domain.ports import (
     Establishment,
     EstablishmentMembers,
     EstablishmentRepository,
+    HolidayRepository,
     ImageRejectedError,
     LogoConverter,
     RoomRepository,
@@ -67,7 +69,11 @@ class EstablishmentService:
         rooms: RoomRepository,
         course_types: CourseTypeRepository,
         teachers: TeacherRepository,
+        holidays: HolidayRepository,
+        countries: frozenset[str],
     ) -> None:
+        self._holidays = holidays
+        self._countries = countries
         self._rooms = rooms
         self._course_types = course_types
         self._teachers = teachers
@@ -150,7 +156,9 @@ class EstablishmentService:
         overtime_threshold_pct: Any,
     ) -> Establishment:
         """Remplace nom, pays, zone et seuil ; rien n'est écrit si une règle est refusée."""
-        settings = validate_settings(name, country_code, holiday_zone, overtime_threshold_pct)
+        settings = validate_settings(
+            name, country_code, holiday_zone, overtime_threshold_pct, self._countries
+        )
         updated = self._establishments.update_settings(
             establishment_id, settings, self._clock.now()
         )
@@ -181,6 +189,26 @@ class EstablishmentService:
     def get_logo(self, establishment_id: int) -> bytes | None:
         return self._establishments.get_logo(establishment_id)
 
+    def countries(self) -> list[str]:
+        """Codes des pays pris en charge, triés."""
+        return sorted(self._countries)
+
+    def _holiday_summary(self, establishment: Establishment) -> tuple[int, int] | None:
+        """``(année en cours, nombre de jours fériés effectifs)`` si l'année en cours est
+        chargée pour le pays et la zone ; ne charge rien (aucun appel réseau)."""
+        if establishment.country_code is None:
+            return None
+        year = self._clock.now().year
+        load = self._holidays.get_load(
+            establishment.id, establishment.country_code, establishment.holiday_zone, year
+        )
+        if load is None:
+            return None
+        overrides = self._holidays.list_overrides(
+            establishment.id, establishment.country_code, establishment.holiday_zone, year
+        )
+        return year, len(effective(year, load, overrides))
+
     def tabs(self, establishment: Establishment) -> list[TabStatus]:
         """État et résumé des cinq onglets de la page Établissement."""
         return tab_statuses(
@@ -188,4 +216,5 @@ class EstablishmentService:
             room_count=self._rooms.count(establishment.id),
             course_type_count=self._course_types.count(establishment.id),
             teacher_count=self._teachers.count_active(establishment.id),
+            holidays=self._holiday_summary(establishment),
         )

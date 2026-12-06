@@ -24,7 +24,6 @@ from edt.domain.establishment import (
     FRANCE,
     FRANCE_HOLIDAY_ZONES,
     LOGO_MAX_BYTES,
-    SUPPORTED_COUNTRIES,
 )
 from edt.domain.ports import Establishment
 from edt.web.errors import ApiError, ErrorResponse
@@ -229,10 +228,11 @@ class CountryResponse(BaseModel):
 @countries_router.get(
     "/countries", response_model=list[CountryResponse], operation_id="list_countries"
 )
-def list_countries() -> list[CountryResponse]:
+def list_countries(service: Service) -> list[CountryResponse]:
+    """Pays couverts par python-holidays (liste calculée), triés par code."""
     return [
         CountryResponse(
             code=code, holiday_zones=list(FRANCE_HOLIDAY_ZONES) if code == FRANCE else []
         )
-        for code in sorted(SUPPORTED_COUNTRIES)
+        for code in service.countries()
     ]

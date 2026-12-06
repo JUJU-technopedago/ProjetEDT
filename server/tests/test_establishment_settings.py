@@ -20,12 +20,18 @@ from PIL import Image
 from edt.adapters.db.engine import alembic_config, create_sqlite_engine, upgrade_database
 from edt.cli import main
 from edt.domain.codes import Code
+from edt.adapters.holidays.registry import supported_countries
 from edt.domain.establishment import (
     FRANCE_HOLIDAY_ZONES,
-    SUPPORTED_COUNTRIES,
     EstablishmentRuleError,
-    validate_settings,
 )
+from edt.domain.establishment import validate_settings as _validate_settings
+
+SUPPORTED_COUNTRIES = supported_countries()
+
+
+def validate_settings(*args: object):  # noqa: ANN201
+    return _validate_settings(*args, SUPPORTED_COUNTRIES)
 from tests.conftest import execute, query
 from tests.test_establishments import _ajouter_compte, _client_de, _introuvable
 
@@ -121,7 +127,9 @@ def _ligne(database_path: Path, eid: int = 1) -> tuple:
 
 
 def test_pays_pris_en_charge() -> None:
+    """Liste calculée depuis python-holidays (story 2.6), Moyen-Orient compris."""
     assert "FR" in SUPPORTED_COUNTRIES and "DE" in SUPPORTED_COUNTRIES
+    assert {"AE", "SA", "QA", "KW", "BH", "OM", "IL", "JO", "LB", "IR"} <= SUPPORTED_COUNTRIES
     assert all(len(c) == 2 and c.isupper() for c in SUPPORTED_COUNTRIES)
     assert "metropole" in FRANCE_HOLIDAY_ZONES
 

@@ -1,0 +1,656 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Toaster } from '@/components/ui/sonner'
+import { json, mockApi, renderWithProviders } from '@/test/http'
+import { HolidaysPanel } from './HolidaysPanel'
+
+type Holiday = {
+  date: string
+  name: string
+  origin: 'source' | 'manual'
+  key: string
+  corrected: boolean
+  to_confirm: boolean
+}
+type Deleted = { key: string; name: string; date: string }
+type Load = { source: string; official: boolean; consulted_at: string; failed_source: string | null }
+type Call = { method: string; path: string; search: string; body: unknown }
+
+const BASE = '/api/establishments/1/holidays'
+
+const source = (date: string, name: string, extra: Partial<Holiday> = {}): Holiday => ({
+  date,
+  name,
+  origin: 'source',
+  key: date,
+  corrected: false,
+  to_confirm: false,
+  ...extra,
+})
+
+const FRANCE_2027: Holiday[] = [
+  source('2027-01-01', '1er janvier'),
+  source('2027-05-01', '1er mai'),
+  source('2027-07-14', '14 juillet'),
+  source('2027-12-25', 'Jour de Noël'),
+]
+const OFFICIAL: Load = {
+  source: 'calendrier.api.gouv.fr',
+  official: true,
+  consulted_at: '2026-11-29T10:00:00Z',
+  failed_source: null,
+}
+
+beforeAll(() => {
+  // jsdom n'implémente ni ResizeObserver (Popover) ni scrollIntoView.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+  Element.prototype.scrollIntoView ??= () => {}
+})
+
+beforeEach(() => {
+  // Seule l'horloge est simulée (les minuteries restent réelles pour user-event).
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2027-03-29T10:00:00Z'))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/**
+ * Serveur simulé des jours fériés de l'établissement 1 : une liste par année. Les écritures
+ * appliquent la correction demandée et renvoient la liste de l'année.
+ */
+function fakeHolidays({
+  holidays = FRANCE_2027,
+  load = OFFICIAL,
+  reminders = [] as Holiday[],
+  country = 'FR' as string | null,
+} = {}) {
+  const state = {
+    years: { 2027: holidays.map((h) => ({ ...h })) } as Record<number, Holiday[]>,
+    /** Dates de la source supprimées, par année. */
+    deleted: {} as Record<number, Deleted[]>,
+    load: { ...load },
+    reminders: [...reminders],
+    calls: [] as Call[],
+    /** Refus imposé à la prochaine écriture, puis oublié. */
+    next: null as null | { status: number; code: string; params: Record<string, unknown> },
+  }
+  const list = (year: number) => ({
+    year,
+    country_code: country,
+    holiday_zone: country === 'FR' ? 'metropole' : null,
+    load: state.load,
+    holidays: [...(state.years[year] ?? [])].sort((a, b) => a.date.localeCompare(b.date)),
+    deleted: state.deleted[year] ?? [],
+    reminders: state.reminders,
+  })
+  /** Dates de la source telles qu'elles ont été chargées, par date d'origine. */
+  const originals = new Map(holidays.filter((h) => h.origin === 'source').map((h) => [h.key, h]))
+  const addDays = (day: string, days: number) => {
+    const next = new Date(`${day}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + days)
+    return next.toISOString().slice(0, 10)
+  }
+  const yearOf = (day: string) => Number(day.slice(0, 4))
+  const keyOf = (path: string) => path.split('/')[6]
+
+  mockApi({
+    'GET /api/establishments/1/settings': () =>
+      json(200, {
+        name: 'Alliance de Lyon',
+        country_code: country,
+        holiday_zone: country === 'FR' ? 'metropole' : null,
+        overtime_threshold_pct: 0,
+        has_logo: false,
+      }),
+    'GET /api/establishments/1/tabs': () => json(200, []),
+  })
+  const base = vi.mocked(globalThis.fetch).getMockImplementation()!
+  vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+    const request = input as Request
+    const url = new URL(request.url)
+    if (!url.pathname.startsWith(BASE)) return base(input, init)
+    const body = request.method === 'GET' || request.method === 'DELETE' ? null : await request.json().catch(() => null)
+    state.calls.push({ method: request.method, path: url.pathname, search: url.search, body })
+    if (state.next && request.method !== 'GET') {
+      const { status, code, params } = state.next
+      state.next = null
+      return json(status, { code, params, details: [] })
+    }
+    const sub = url.pathname.slice(BASE.length)
+    const year = Number(url.searchParams.get('year'))
+    if (request.method === 'GET' && sub === '') {
+      state.years[year] ??= []
+      return json(200, list(year))
+    }
+    if (request.method === 'POST' && sub === '/reload') {
+      state.load = { ...state.load, consulted_at: '2027-03-29T10:00:00Z', failed_source: null, source: 'calendrier.api.gouv.fr', official: true }
+      return json(200, list(year))
+    }
+    if (request.method === 'POST' && sub === '/manual') {
+      const { start_date, end_date, name } = body as { start_date: string; end_date: string | null; name: string }
+      const days = [start_date]
+      if (end_date) {
+        for (let day = start_date; day < end_date; ) {
+          const next = new Date(`${day}T00:00:00Z`)
+          next.setUTCDate(next.getUTCDate() + 1)
+          day = next.toISOString().slice(0, 10)
+          days.push(day)
+        }
+      }
+      const target = (state.years[yearOf(start_date)] ??= [])
+      for (const day of days) {
+        const index = target.findIndex((h) => h.date === day)
+        if (index >= 0) target.splice(index, 1)
+        target.push({ date: day, name: name.trim(), origin: 'manual', key: day, corrected: false, to_confirm: false })
+      }
+      return json(200, list(yearOf(start_date)))
+    }
+    const key = keyOf(url.pathname)
+    const target = (state.years[yearOf(key)] ??= [])
+    const removed = (state.deleted[yearOf(key)] ??= [])
+    const origin = url.pathname.includes('/manual/') ? 'manual' : 'source'
+    const notFound = () => json(404, { code: 'RESSOURCE_INTROUVABLE', params: {}, details: [] })
+    if (url.pathname.endsWith('/override')) {
+      // « Rétablir » ou « Revenir à la source » : la date telle qu'elle a été chargée.
+      const original = originals.get(key)
+      const gone = removed.findIndex((d) => d.key === key)
+      const current = target.findIndex((h) => h.key === key && h.origin === 'source' && h.corrected)
+      if (!original || (gone < 0 && current < 0)) return notFound()
+      if (gone >= 0) removed.splice(gone, 1)
+      if (current >= 0) target.splice(current, 1)
+      target.push({ ...original })
+      return json(200, list(yearOf(key)))
+    }
+    const index = target.findIndex((h) => h.key === key && h.origin === origin)
+    if (index < 0) return notFound()
+    if (url.pathname.endsWith('/shift')) {
+      // Tout le bloc de dates « à confirmer » consécutives est déplacé et confirmé.
+      const { days } = body as { days: number }
+      const pending = (day: string) => target.find((h) => h.date === day && h.origin === 'source' && h.to_confirm)
+      let first = target[index].date
+      while (pending(addDays(first, -1))) first = addDays(first, -1)
+      const block: Holiday[] = []
+      for (let day = first; pending(day); day = addDays(day, 1)) block.push(pending(day)!)
+      for (const member of block.length ? block : [target[index]]) {
+        Object.assign(member, { date: addDays(member.date, days), corrected: true, to_confirm: false })
+        state.reminders = state.reminders.filter((r) => r.key !== member.key)
+      }
+    } else if (request.method === 'DELETE') {
+      const [gone] = target.splice(index, 1)
+      if (origin === 'source') removed.push({ key: gone.key, name: originals.get(gone.key)?.name ?? gone.name, date: gone.key })
+    } else if (request.method === 'PUT') {
+      const { name, date } = body as { name: string; date: string }
+      target[index] = {
+        ...target[index],
+        name,
+        date,
+        key: origin === 'manual' ? date : target[index].key,
+        corrected: origin === 'source',
+        to_confirm: false,
+      }
+      state.reminders = state.reminders.filter((r) => r.key !== key)
+    } else if (url.pathname.endsWith('/confirm')) {
+      target[index] = { ...target[index], to_confirm: false }
+      state.reminders = state.reminders.filter((r) => r.key !== key)
+    }
+    return json(200, list(yearOf(key)))
+  })
+  return state
+}
+
+function renderPanel() {
+  renderWithProviders(
+    <>
+      <HolidaysPanel establishmentId={1} />
+      <Toaster />
+    </>,
+  )
+}
+
+const rows = () => screen.getAllByRole('row').slice(1)
+const row = (name: string) => {
+  const found = rows().find((r) => within(r).queryByText(name))
+  if (!found) throw new Error(`ligne « ${name} » introuvable`)
+  return found
+}
+
+async function openMenu(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(await screen.findByRole('button', { name }))
+  return screen.findByRole('menu')
+}
+
+describe('chargement', () => {
+  it("l'année en cours se charge seule, avec la source et la date de consultation", async () => {
+    const server = fakeHolidays()
+    renderPanel()
+
+    expect(await screen.findByText('Source : calendrier.api.gouv.fr, consulté le 29 novembre 2026')).toBeTruthy()
+    expect(server.calls[0]).toMatchObject({ method: 'GET', search: '?year=2027' })
+    expect(rows()).toHaveLength(4)
+    const juillet = row('14 juillet')
+    expect(within(juillet).getByText('mercredi 14 juillet')).toBeTruthy()
+    expect(within(juillet).getByText('Source officielle')).toBeTruthy()
+  })
+
+  it("sélecteur d'année : la précédente et les deux suivantes, l'année en cours par défaut", async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+
+    const select = (await screen.findByLabelText('Année')) as HTMLSelectElement
+    expect(select.value).toBe('2027')
+    expect(Array.from(select.options, (o) => o.value)).toEqual(['2026', '2027', '2028', '2029'])
+    await screen.findByText('14 juillet')
+
+    await user.selectOptions(select, '2028')
+
+    expect(await screen.findByText('Aucun jour férié pour 2028.')).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({ method: 'GET', search: '?year=2028' })
+  })
+
+  it('repli python-holidays : origine « python-holidays » et bandeau de source indisponible', async () => {
+    fakeHolidays({
+      load: { source: 'python-holidays', official: false, consulted_at: '2027-01-12T08:00:00Z', failed_source: 'calendrier.api.gouv.fr' },
+    })
+    renderPanel()
+
+    expect(
+      await screen.findByText(
+        'Source officielle indisponible (dernière consultation : 12 janvier 2027). Dates de repli : python-holidays. La saisie manuelle reste possible.',
+      ),
+    ).toBeTruthy()
+    expect(within(row('14 juillet')).getByText('python-holidays')).toBeTruthy()
+    // La saisie manuelle reste possible.
+    expect((screen.getByRole('button', { name: 'Ajouter un jour férié' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('« Recharger depuis la source » relit la liste (corrections gardées côté serveur)', async () => {
+    const server = fakeHolidays({
+      load: { source: 'python-holidays', official: false, consulted_at: '2027-01-12T08:00:00Z', failed_source: 'calendrier.api.gouv.fr' },
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText(/Source officielle indisponible/)
+
+    await user.click(screen.getByRole('button', { name: 'Recharger depuis la source' }))
+
+    expect(await screen.findByText('Jours fériés rechargés depuis la source.')).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({ method: 'POST', path: `${BASE}/reload`, search: '?year=2027' })
+    expect(screen.getByText('Source : calendrier.api.gouv.fr, consulté le 29 mars 2027')).toBeTruthy()
+    expect(screen.queryByText(/Source officielle indisponible/)).toBeNull()
+  })
+
+  it('sans pays : renvoie vers Réglages, sans requête', async () => {
+    const server = fakeHolidays({ country: null })
+    renderPanel()
+
+    expect(await screen.findByText("Choisir d'abord le pays de l'établissement dans l'onglet Réglages.")).toBeTruthy()
+    expect(server.calls).toEqual([])
+  })
+})
+
+describe('saisie manuelle', () => {
+  it('ajouter un jour', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    fireEvent.change(within(form).getByLabelText('Jour'), { target: { value: '2027-05-07' } })
+    await user.type(within(form).getByLabelText('Nom'), "Pont de l'Ascension")
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    expect(await screen.findByText("Pont de l'Ascension : ajout effectué.")).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({
+      method: 'POST',
+      path: `${BASE}/manual`,
+      body: { start_date: '2027-05-07', end_date: null, name: "Pont de l'Ascension" },
+    })
+    expect(within(row("Pont de l'Ascension")).getByText('Ajouté à la main')).toBeTruthy()
+    expect(screen.queryByRole('form', { name: 'Ajouter un jour férié' })).toBeNull()
+  })
+
+  it('ajouter une période : huit jours « Ajouté à la main »', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    await user.click(within(form).getByLabelText('Une période'))
+    fireEvent.change(within(form).getByLabelText('Du'), { target: { value: '2027-12-24' } })
+    fireEvent.change(within(form).getByLabelText('Au'), { target: { value: '2027-12-31' } })
+    await user.type(within(form).getByLabelText('Nom'), 'Fermeture de Noël')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await screen.findByText('Fermeture de Noël : ajout effectué.')
+    expect(server.calls.at(-1)?.body).toEqual({ start_date: '2027-12-24', end_date: '2027-12-31', name: 'Fermeture de Noël' })
+    expect(screen.getAllByText('Fermeture de Noël')).toHaveLength(8)
+    expect(screen.getAllByText('Ajouté à la main')).toHaveLength(8)
+  })
+
+  it('« Une période » : « Au » suit « Du » quand il le précède', async () => {
+    fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    await user.click(within(form).getByLabelText('Une période'))
+    const au = within(form).getByLabelText('Au') as HTMLInputElement
+    fireEvent.change(within(form).getByLabelText('Du'), { target: { value: '2027-12-24' } })
+    expect(au.value).toBe('2027-12-24')
+
+    fireEvent.change(au, { target: { value: '2027-12-31' } })
+    fireEvent.change(within(form).getByLabelText('Du'), { target: { value: '2027-12-26' } })
+    expect(au.value).toBe('2027-12-31')
+  })
+
+  it('ajout refusé hors 422/409 : Toast de refus', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+    server.next = { status: 404, code: 'RESSOURCE_INTROUVABLE', params: {} }
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    await user.type(within(form).getByLabelText('Nom'), 'Pont')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await waitFor(() => expect(server.calls.at(-1)?.method).toBe('POST'))
+    expect(await screen.findByText('La ressource demandée est introuvable.')).toBeTruthy()
+  })
+
+  it('nom vide : refus du serveur sous le champ Nom, formulaire gardé', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+    server.next = { status: 422, code: 'NOM_FERIE_INVALIDE', params: { field: 'name', max_length: 80 } }
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    const nom = within(form).getByLabelText('Nom')
+    expect(await within(form).findByText('Le nom du jour férié doit compter entre 1 et 80 caractères.')).toBeTruthy()
+    expect(nom.getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('période inversée : refus sous le champ Au', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+    server.next = { status: 422, code: 'PERIODE_FERIE_INVALIDE', params: { field: 'end_date', max_days: 366 } }
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    await user.click(within(form).getByLabelText('Une période'))
+    await user.type(within(form).getByLabelText('Nom'), 'Fermeture')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await within(form).findByText('La fin de la période doit suivre son début, sur 366 jours au plus.')
+    expect(within(form).getByLabelText('Au').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it("supprimer une date de la source, après confirmation", async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+
+    const menu = await openMenu(user, /Actions pour 14 juillet/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Supprimer' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Supprimer 14 juillet ?' })
+    expect(
+      within(dialog).getByText(
+        'Cette date de la source ne reviendra pas en rechargeant la liste. Elle restera visible, grisée, avec « Rétablir ».',
+      ),
+    ).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+
+    // Ligne grisée « Supprimé », avec « Rétablir » et sans menu.
+    const gone = await screen.findByText('Supprimé')
+    const deletedRow = row('14 juillet')
+    expect(deletedRow.contains(gone)).toBe(true)
+    expect(within(deletedRow).getByRole('button', { name: 'Rétablir 14 juillet le mercredi 14 juillet' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Actions pour 14 juillet/ })).toBeNull()
+    expect(server.calls.at(-1)).toMatchObject({ method: 'DELETE', path: `${BASE}/source/2027-07-14` })
+  })
+
+  it('« Rétablir » une date de la source supprimée', async () => {
+    const server = fakeHolidays()
+    server.deleted[2027] = [{ key: '2027-07-14', name: '14 juillet', date: '2027-07-14' }]
+    server.years[2027] = server.years[2027].filter((h) => h.key !== '2027-07-14')
+    renderPanel()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Rétablir 14 juillet le mercredi 14 juillet' }))
+
+    expect(await screen.findByText('14 juillet : date de la source rétablie.')).toBeTruthy()
+    expect(screen.queryByText('Supprimé')).toBeNull()
+    expect(within(row('14 juillet')).getByText('Source officielle')).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({ method: 'DELETE', path: `${BASE}/source/2027-07-14/override` })
+  })
+
+  it('« Revenir à la source » sur une date corrigée', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+    // Une date non corrigée ne propose pas « Revenir à la source ».
+    let menu = await openMenu(user, /Actions pour 14 juillet/)
+    expect(within(menu).queryByRole('menuitem', { name: 'Revenir à la source' })).toBeNull()
+    await user.keyboard('{Escape}')
+    server.years[2027] = server.years[2027].map((h) =>
+      h.key === '2027-07-14' ? { ...h, name: 'Fête nationale', corrected: true } : h,
+    )
+    await user.selectOptions(screen.getByLabelText('Année'), '2028')
+    await user.selectOptions(screen.getByLabelText('Année'), '2027')
+
+    menu = await openMenu(user, /Actions pour Fête nationale/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Revenir à la source' }))
+
+    expect(await screen.findByText("Fête nationale : date de la source rétablie telle qu'elle a été chargée.")).toBeTruthy()
+    expect(within(row('14 juillet')).getByText('Source officielle')).toBeTruthy()
+    expect(server.calls.filter((c) => c.method !== 'GET').at(-1)).toMatchObject({
+      method: 'DELETE',
+      path: `${BASE}/source/2027-07-14/override`,
+    })
+  })
+
+  it('modifier puis supprimer un ajout à la main (routes /manual/)', async () => {
+    const server = fakeHolidays({
+      holidays: [...FRANCE_2027, { ...source('2027-06-01', 'Pont'), origin: 'manual' }],
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('Pont')
+
+    let menu = await openMenu(user, /Actions pour Pont/)
+    expect(within(menu).queryByRole('menuitem', { name: 'Revenir à la source' })).toBeNull()
+    await user.click(within(menu).getByRole('menuitem', { name: 'Modifier' }))
+    const form = await screen.findByRole('form', { name: 'Corriger Pont' })
+    const nom = within(form).getByLabelText('Nom')
+    await user.clear(nom)
+    await user.type(nom, 'Journée pédagogique')
+    fireEvent.change(within(form).getByLabelText('Date'), { target: { value: '2027-06-02' } })
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }))
+
+    expect(await screen.findByText('Journée pédagogique')).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({
+      method: 'PUT',
+      path: `${BASE}/manual/2027-06-01`,
+      body: { name: 'Journée pédagogique', date: '2027-06-02' },
+    })
+
+    menu = await openMenu(user, /Actions pour Journée pédagogique/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Supprimer' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Supprimer Journée pédagogique ?' })
+    expect(within(dialog).getByText('Ce jour ajouté à la main sera retiré de la liste.')).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+
+    await waitFor(() => expect(screen.queryByText('Journée pédagogique')).toBeNull())
+    expect(screen.queryByText('Supprimé')).toBeNull()
+    expect(server.calls.at(-1)).toMatchObject({ method: 'DELETE', path: `${BASE}/manual/2027-06-02` })
+  })
+
+  it("une période qui déborde sur l'année suivante : l'année suivante en cache est relue", async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+    await user.selectOptions(screen.getByLabelText('Année'), '2028')
+    await screen.findByText('Aucun jour férié pour 2028.')
+    await user.selectOptions(screen.getByLabelText('Année'), '2027')
+    await screen.findByText('14 juillet')
+    server.years[2028] = [{ ...source('2028-01-01', 'Fermeture'), origin: 'manual' }]
+    const before = server.calls.length
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    fireEvent.change(within(form).getByLabelText('Jour'), { target: { value: '2027-12-31' } })
+    await user.type(within(form).getByLabelText('Nom'), 'Fermeture')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+    await screen.findByText('Fermeture : ajout effectué.')
+
+    // 2028 (en cache, hors de l'écran) est relue aussitôt.
+    await waitFor(() =>
+      expect(
+        server.calls.slice(before).some((c) => c.method === 'GET' && c.search === '?year=2028'),
+      ).toBe(true),
+    )
+  })
+
+  it('corriger le nom d’une date de la source : mention « Corrigé »', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+
+    const menu = await openMenu(user, /Actions pour 14 juillet/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Corriger' }))
+    const form = await screen.findByRole('form', { name: 'Corriger 14 juillet' })
+    const nom = within(form).getByLabelText('Nom')
+    await user.clear(nom)
+    await user.type(nom, 'Fête nationale')
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }))
+
+    expect(await screen.findByText('Source officielle · Corrigé')).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({
+      method: 'PUT',
+      path: `${BASE}/source/2027-07-14`,
+      body: { name: 'Fête nationale', date: '2027-07-14' },
+    })
+  })
+
+  it('corriger le jour sur un autre férié : refus sous le champ Date', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+    server.next = { status: 409, code: 'DATE_FERIE_OCCUPEE', params: { field: 'date', date: '2027-05-01' } }
+
+    const menu = await openMenu(user, /Actions pour 14 juillet/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Corriger' }))
+    const form = await screen.findByRole('form', { name: 'Corriger 14 juillet' })
+    fireEvent.change(within(form).getByLabelText('Date'), { target: { value: '2027-05-01' } })
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }))
+
+    expect(await within(form).findByText('Un autre jour férié tombe déjà ce jour-là.')).toBeTruthy()
+    expect(within(form).getByLabelText('Date').getAttribute('aria-invalid')).toBe('true')
+  })
+})
+
+describe('dates à confirmer', () => {
+  const AID = source('2027-04-08', 'Aïd el-Fitr', { to_confirm: true })
+
+  it('badge « À confirmer » et bandeau de rappel', async () => {
+    fakeHolidays({ holidays: [AID], reminders: [AID] })
+    renderPanel()
+
+    expect(await screen.findByText('Aïd el-Fitr (à confirmer) le jeu. 8 avril')).toBeTruthy()
+    expect(screen.getByRole('status', { name: 'Dates à confirmer dans les 14 prochains jours' })).toBeTruthy()
+    expect(within(row('Aïd el-Fitr')).getByText('À confirmer')).toBeTruthy()
+  })
+
+  it('« Confirmer » la valide telle quelle ; le rappel disparaît', async () => {
+    const server = fakeHolidays({ holidays: [AID], reminders: [AID] })
+    renderPanel()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Confirmer Aïd el-Fitr le jeudi 8 avril' }))
+
+    await waitFor(() => expect(screen.queryByText('À confirmer')).toBeNull())
+    expect(screen.queryByText('Aïd el-Fitr (à confirmer) le jeu. 8 avril')).toBeNull()
+    expect(server.calls.at(-1)).toMatchObject({ method: 'POST', path: `${BASE}/source/2027-04-08/confirm` })
+  })
+
+  it('« Décaler d’un jour › Le lendemain » déplace et confirme ; le rappel disparaît', async () => {
+    const server = fakeHolidays({ holidays: [AID], reminders: [AID] })
+    renderPanel()
+    const user = userEvent.setup()
+
+    const menu = await openMenu(user, /Décaler Aïd el-Fitr d'un jour/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Le lendemain' }))
+
+    expect(await screen.findByText('vendredi 9 avril')).toBeTruthy()
+    expect(within(row('Aïd el-Fitr')).getByText('Source officielle · Corrigé')).toBeTruthy()
+    expect(screen.queryByText('À confirmer')).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Dates à confirmer dans les 14 prochains jours' })).toBeNull()
+    expect(server.calls.at(-1)).toMatchObject({
+      method: 'POST',
+      path: `${BASE}/source/2027-04-08/shift`,
+      body: { days: 1 },
+    })
+  })
+
+  it('« Décaler d’un jour » sur une fête de plusieurs jours : tout le bloc est déplacé et confirmé', async () => {
+    const server = fakeHolidays({
+      holidays: [
+        source('2027-03-09', 'Eid al-Fitr', { to_confirm: true }),
+        source('2027-03-10', 'Eid al-Fitr Holiday', { to_confirm: true }),
+        source('2027-03-11', 'Eid al-Fitr Holiday (2)', { to_confirm: true }),
+      ],
+    })
+    renderPanel()
+    const user = userEvent.setup()
+
+    const menu = await openMenu(user, /Décaler Eid al-Fitr d'un jour/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Le lendemain' }))
+
+    expect(await screen.findByText('vendredi 12 mars')).toBeTruthy()
+    expect(screen.queryByText('mardi 9 mars')).toBeNull()
+    expect(screen.getAllByText('Source officielle · Corrigé')).toHaveLength(3)
+    expect(screen.queryByText('À confirmer')).toBeNull()
+    expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([
+      { method: 'POST', path: `${BASE}/source/2027-03-09/shift`, search: '', body: { days: 1 } },
+    ])
+  })
+
+  it('« Décaler d’un jour › La veille »', async () => {
+    const server = fakeHolidays({ holidays: [AID] })
+    renderPanel()
+    const user = userEvent.setup()
+
+    const menu = await openMenu(user, /Décaler Aïd el-Fitr d'un jour/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'La veille' }))
+
+    expect(await screen.findByText('mercredi 7 avril')).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({ method: 'POST', path: `${BASE}/source/2027-04-08/shift`, body: { days: -1 } })
+  })
+})

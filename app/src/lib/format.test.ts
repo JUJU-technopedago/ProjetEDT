@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   formatCountry,
   formatDate,
+  formatDayMonthYear,
   formatDuration,
   formatMonth,
+  formatShortDate,
   formatTime,
   formatTimeRange,
   formatWeekday,
@@ -23,6 +25,20 @@ describe('formatDate', () => {
 
   it.each(['2027-02-30', '2027-13-01', '02/03/2027', ''])('refuse %j', (value) => {
     expect(() => formatDate(value)).toThrow(RangeError)
+  })
+})
+
+describe('formatShortDate', () => {
+  it('date ISO → « jeu. 8 avril »', () => {
+    expect(formatShortDate('2027-04-08')).toBe('jeu. 8 avril')
+    expect(() => formatShortDate('2027-04-31')).toThrow(RangeError)
+  })
+})
+
+describe('formatDayMonthYear', () => {
+  it('date ou horodatage ISO → « 29 novembre 2026 »', () => {
+    expect(formatDayMonthYear('2026-11-29')).toBe('29 novembre 2026')
+    expect(formatDayMonthYear('2026-11-29T23:30:00Z')).toBe('29 novembre 2026')
   })
 })
 

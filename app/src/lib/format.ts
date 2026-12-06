@@ -34,6 +34,18 @@ const dateWithYearFormat = new Intl.DateTimeFormat(LOCALE, {
   year: 'numeric',
   timeZone: 'UTC',
 })
+const shortDateFormat = new Intl.DateTimeFormat(LOCALE, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+})
+const dayMonthYearFormat = new Intl.DateTimeFormat(LOCALE, {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
 const monthFormat = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const hourFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
 const minuteFormat = new Intl.NumberFormat(LOCALE, { minimumIntegerDigits: 2, maximumFractionDigits: 0 })
@@ -44,6 +56,22 @@ export function formatDate(iso: string, { year = false }: { year?: boolean } = {
   if (!match) throw new RangeError(`Date ISO attendue : ${iso}`)
   const date = utcDate(Number(match[1]), Number(match[2]), Number(match[3]), iso)
   return (year ? dateWithYearFormat : dateFormat).format(date)
+}
+
+function parseIsoDate(iso: string): Date {
+  const match = ISO_DATE.exec(iso)
+  if (!match) throw new RangeError(`Date ISO attendue : ${iso}`)
+  return utcDate(Number(match[1]), Number(match[2]), Number(match[3]), iso)
+}
+
+/** `2027-04-08` → « jeu. 8 avril » (jour abrégé, sans l'année). */
+export function formatShortDate(iso: string): string {
+  return shortDateFormat.format(parseIsoDate(iso))
+}
+
+/** `2026-11-29` (ou un horodatage `2026-11-29T10:00:00Z`, jour UTC) → « 29 novembre 2026 ». */
+export function formatDayMonthYear(iso: string): string {
+  return dayMonthYearFormat.format(parseIsoDate(iso.slice(0, 10)))
 }
 
 /** `2027-03` (ou une date `2027-03-02`) → « mars 2027 ». */

@@ -4,3 +4,5 @@
 *.ico binary
 *.woff binary
 *.woff2 binary
+# Réponses enregistrées des sources de jours fériés : octets exacts (Shift_JIS, CRLF).
+server/tests/fixtures/holidays/** binary

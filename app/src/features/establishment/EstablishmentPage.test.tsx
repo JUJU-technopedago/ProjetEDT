@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import App from '@/App'
+import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { logoMediaType } from './establishment-api'
 import { LYON, NICE, SESSION, apiError, json, mockApi, noContent, renderWithProviders } from '@/test/http'
@@ -50,6 +51,8 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     rooms: [] as { id: number; name: string }[],
     courseTypes: [] as unknown[],
     teachers: [] as unknown[],
+    /** Années de jours fériés déjà ouvertes (chargées par le serveur). */
+    holidayYears: [] as number[],
     /** État imposé de certains onglets (par nom). */
     tabOverrides: {} as Record<string, unknown>,
   }
@@ -67,6 +70,27 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
     'GET /api/establishments/1/rooms': () => json(200, state.rooms),
     'GET /api/establishments/1/course-types': () => json(200, state.courseTypes),
     'GET /api/establishments/1/teachers': () => json(200, state.teachers),
+    // Première ouverture d'une année : chargée, l'onglet passe à « terminé ».
+    'GET /api/establishments/1/holidays': (request) => {
+      const year = Number(new URL(request.url).searchParams.get('year'))
+      state.holidayYears.push(year)
+      state.tabOverrides['jours-feries'] = {
+        tab: 'jours-feries',
+        state: 'done',
+        summary: { code: 'ONGLET_JOURS_FERIES_FAIT', params: { count: 1, year } },
+      }
+      return json(200, {
+        year,
+        country_code: 'FR',
+        holiday_zone: 'metropole',
+        load: { source: 'calendrier.api.gouv.fr', official: true, consulted_at: '2026-11-29T10:00:00Z', failed_source: null },
+        holidays: [
+          { date: `${year}-07-14`, name: '14 juillet', origin: 'source', key: `${year}-07-14`, corrected: false, to_confirm: false },
+        ],
+        deleted: [],
+        reminders: [],
+      })
+    },
     'GET /api/establishments/1/settings': () => (state.revoked ? gone() : json(200, state.settings)),
     'GET /api/establishments/1/tabs': () =>
       state.revoked
@@ -209,6 +233,40 @@ describe('onglets', () => {
 
     expect(await screen.findByRole('tab', { name: 'Salles, terminé, 3 salles' })).toBeTruthy()
     expect(await screen.findByRole('textbox', { name: 'Nom, Salle 10' })).toBeTruthy()
+  })
+
+  it("?onglet=jours-feries : l'année en cours se charge seule, l'onglet passe à « terminé »", async () => {
+    const server = fakeServer({ configured: true })
+    renderApp('/e/1/etablissement?onglet=jours-feries')
+    const year = new Date().getFullYear()
+
+    expect(await screen.findByText('Source : calendrier.api.gouv.fr, consulté le 29 novembre 2026')).toBeTruthy()
+    expect(server.holidayYears).toEqual([year])
+    const tab = await screen.findByRole('tab', { name: `Jours fériés, terminé, 1 jour férié en ${year}` })
+    expect(tab.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('changer de zone dans Réglages : Jours fériés relit la liste', async () => {
+    const server = fakeServer({ configured: true })
+    renderApp('/e/1/etablissement?onglet=jours-feries')
+    const user = userEvent.setup()
+    await screen.findByText('Source : calendrier.api.gouv.fr, consulté le 29 novembre 2026')
+    expect(server.holidayYears).toHaveLength(1)
+
+    await user.click(screen.getByRole('tab', { name: /^Réglages/ }))
+    await user.click(await screen.findByRole('combobox', { name: 'Zone des jours fériés' }))
+    await user.click(await screen.findByRole('option', { name: 'Alsace-Moselle' }))
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    await screen.findByText('Réglages enregistrés.')
+    expect(server.puts[0]).toMatchObject({ country_code: 'FR', holiday_zone: 'alsace-moselle' })
+
+    await user.click(screen.getByRole('tab', { name: /^Jours fériés/ }))
+
+    await waitFor(() => expect(server.holidayYears).toHaveLength(2))
+    expect(await screen.findByText('14 juillet')).toBeTruthy()
+    // Le Toast ne doit pas survivre au test suivant (file de sonner globale).
+    toast.dismiss()
+    await waitFor(() => expect(screen.queryByText('Réglages enregistrés.')).toBeNull())
   })
 
   it('?onglet=types-de-cours ouvre Types de cours : état vide, « à faire »', async () => {

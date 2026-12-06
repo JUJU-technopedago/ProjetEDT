@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from datetime import date as date_type
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -241,3 +244,84 @@ class WeeklyUnavailabilityRow(Base):
     weekday: Mapped[int] = mapped_column(Integer)
     start_minute: Mapped[int] = mapped_column(Integer)
     end_minute: Mapped[int] = mapped_column(Integer)
+
+
+# --- Jours fériés (story 2.6) -------------------------------------------------------------
+
+
+class HolidayLoadRow(Base):
+    """Chargement des jours fériés d'une année, une seule fois par (établissement, pays,
+    zone, année) : source qui a fourni les dates, date de consultation, et source officielle
+    injoignable (``failed_source``) quand les dates sont celles du repli. ``holiday_zone``
+    vaut ``""`` hors de la France (la contrainte d'unicité ignorerait un ``NULL``)."""
+
+    __tablename__ = "holiday_load"
+    __table_args__ = (
+        UniqueConstraint("establishment_id", "country_code", "holiday_zone", "year"),
+        CheckConstraint("year BETWEEN 2000 AND 2100", name="year_range"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    country_code: Mapped[str] = mapped_column(String(2))
+    holiday_zone: Mapped[str] = mapped_column(String(40))
+    year: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(40))
+    consulted_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    failed_source: Mapped[str | None] = mapped_column(String(40))
+
+
+class HolidayRow(Base):
+    """Date chargée ; ``estimated`` : fête lunaire « à confirmer ». Supprimée avec son
+    chargement (rechargement)."""
+
+    __tablename__ = "holiday"
+    __table_args__ = (
+        UniqueConstraint("load_id", "date"),
+        CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    load_id: Mapped[int] = mapped_column(ForeignKey("holiday_load.id", ondelete="CASCADE"))
+    date: Mapped[date_type] = mapped_column(Date)
+    name: Mapped[str] = mapped_column(String(200))
+    estimated: Mapped[bool] = mapped_column(Boolean)
+
+
+class HolidayOverrideRow(Base):
+    """Correction manuelle, indexée par date, qui prime toujours sur le chargement :
+    ``manual`` = ajout à la main (``add``) ; sinon correction de la date de la source
+    ``date`` : ``delete``, ``correct`` (``new_date`` et ``name``) ou ``confirm``. Rangée sous
+    le pays et la zone de l'établissement (``holiday_zone = ""`` hors de la France) : changer
+    de pays repart d'une liste sans correction. ``name`` garde jusqu'à 200 caractères : un
+    nom de la source repris tel quel peut dépasser la limite d'une saisie (80)."""
+
+    __tablename__ = "holiday_override"
+    __table_args__ = (
+        UniqueConstraint("establishment_id", "country_code", "holiday_zone", "manual", "date"),
+        CheckConstraint(
+            "action IN ('add', 'delete', 'correct', 'confirm')", name="action_known"
+        ),
+        CheckConstraint("manual = (action = 'add')", name="manual_is_add"),
+        CheckConstraint(
+            "action NOT IN ('add', 'correct') OR length(trim(name)) > 0", name="name_required"
+        ),
+        CheckConstraint("(action = 'correct') = (new_date IS NOT NULL)", name="new_date_correct"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    country_code: Mapped[str] = mapped_column(String(2))
+    holiday_zone: Mapped[str] = mapped_column(String(40))
+    date: Mapped[date_type] = mapped_column(Date)
+    manual: Mapped[bool] = mapped_column(Boolean)
+    action: Mapped[str] = mapped_column(String(10))
+    name: Mapped[str | None] = mapped_column(String(200))
+    new_date: Mapped[date_type | None] = mapped_column(Date)

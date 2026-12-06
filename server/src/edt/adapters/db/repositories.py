@@ -1,10 +1,10 @@
 """Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository``,
-``EstablishmentRepository``, ``RoomRepository``, ``CourseTypeRepository`` et
-``TeacherRepository`` (indisponibilités récurrentes comprises)."""
+``EstablishmentRepository``, ``RoomRepository``, ``CourseTypeRepository``,
+``TeacherRepository`` (indisponibilités récurrentes comprises) et ``HolidayRepository``."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
@@ -16,12 +16,16 @@ from edt.adapters.db.models import (
     AuthSessionRow,
     CourseTypeRow,
     EstablishmentRow,
+    HolidayLoadRow,
+    HolidayOverrideRow,
+    HolidayRow,
     RoomRow,
     TeacherRow,
     WeeklyUnavailabilityRow,
 )
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
+from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
 from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.unavailability import UnavailabilitySlot
 from edt.domain.ports import (
@@ -770,3 +774,145 @@ class SqlTeacherRepository:
                     row.updated_at = now
         except IntegrityError:
             raise RestoreConflictError(teacher_id) from None
+
+
+# --- Jours fériés (story 2.6) -------------------------------------------------------------
+
+
+def _zone_key(holiday_zone: str | None) -> str:
+    return holiday_zone or ""
+
+
+def _override(row: HolidayOverrideRow) -> HolidayOverride:
+    return HolidayOverride(
+        date=row.date, manual=row.manual, action=row.action, name=row.name, new_date=row.new_date
+    )
+
+
+class SqlHolidayRepository:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sf = session_factory
+
+    @staticmethod
+    def _load_row(
+        s: Session, establishment_id: int, country_code: str, holiday_zone: str | None, year: int
+    ) -> HolidayLoadRow | None:
+        return s.scalar(
+            select(HolidayLoadRow).where(
+                HolidayLoadRow.establishment_id == establishment_id,
+                HolidayLoadRow.country_code == country_code,
+                HolidayLoadRow.holiday_zone == _zone_key(holiday_zone),
+                HolidayLoadRow.year == year,
+            )
+        )
+
+    @staticmethod
+    def _load(s: Session, row: HolidayLoadRow) -> HolidayLoad:
+        holidays = s.scalars(
+            select(HolidayRow).where(HolidayRow.load_id == row.id).order_by(HolidayRow.date)
+        ).all()
+        return HolidayLoad(
+            country_code=row.country_code,
+            holiday_zone=row.holiday_zone or None,
+            year=row.year,
+            source=row.source,
+            consulted_at=row.consulted_at,
+            failed_source=row.failed_source,
+            holidays=tuple(SourceHoliday(h.date, h.name, h.estimated) for h in holidays),
+        )
+
+    def get_load(
+        self, establishment_id: int, country_code: str, holiday_zone: str | None, year: int
+    ) -> HolidayLoad | None:
+        with self._sf() as s:
+            row = self._load_row(s, establishment_id, country_code, holiday_zone, year)
+            return None if row is None else self._load(s, row)
+
+    def save_load(self, establishment_id: int, load: HolidayLoad, *, replace: bool) -> HolidayLoad:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            row = self._load_row(
+                s, establishment_id, load.country_code, load.holiday_zone, load.year
+            )
+            if row is not None and not replace:
+                return self._load(s, row)
+            if row is not None:
+                s.execute(delete(HolidayRow).where(HolidayRow.load_id == row.id))
+            else:
+                row = HolidayLoadRow(
+                    establishment_id=establishment_id,
+                    country_code=load.country_code,
+                    holiday_zone=_zone_key(load.holiday_zone),
+                    year=load.year,
+                )
+                s.add(row)
+            row.source = load.source
+            row.consulted_at = load.consulted_at
+            row.failed_source = load.failed_source
+            s.flush()
+            s.add_all(
+                HolidayRow(
+                    establishment_id=establishment_id,
+                    load_id=row.id,
+                    date=holiday.date,
+                    name=holiday.name,
+                    estimated=holiday.estimated,
+                )
+                for holiday in load.holidays
+            )
+            s.flush()
+            return self._load(s, row)
+
+    def list_overrides(
+        self, establishment_id: int, country_code: str, holiday_zone: str | None, year: int
+    ) -> list[HolidayOverride]:
+        with self._sf() as s:
+            rows = s.scalars(
+                select(HolidayOverrideRow)
+                .where(
+                    HolidayOverrideRow.establishment_id == establishment_id,
+                    HolidayOverrideRow.country_code == country_code,
+                    HolidayOverrideRow.holiday_zone == _zone_key(holiday_zone),
+                    HolidayOverrideRow.date >= date(year, 1, 1),
+                    HolidayOverrideRow.date <= date(year, 12, 31),
+                )
+                .order_by(HolidayOverrideRow.date, HolidayOverrideRow.manual)
+            ).all()
+            return [_override(row) for row in rows]
+
+    def apply_overrides(
+        self,
+        establishment_id: int,
+        country_code: str,
+        holiday_zone: str | None,
+        remove: list[tuple[date, bool]],
+        upsert: list[HolidayOverride],
+    ) -> None:
+        zone = _zone_key(holiday_zone)
+        keys = {*remove, *((o.date, o.manual) for o in upsert)}
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            for day, manual in keys:
+                s.execute(
+                    delete(HolidayOverrideRow).where(
+                        HolidayOverrideRow.establishment_id == establishment_id,
+                        HolidayOverrideRow.country_code == country_code,
+                        HolidayOverrideRow.holiday_zone == zone,
+                        HolidayOverrideRow.date == day,
+                        HolidayOverrideRow.manual == manual,
+                    )
+                )
+            s.flush()
+            s.add_all(
+                HolidayOverrideRow(
+                    establishment_id=establishment_id,
+                    country_code=country_code,
+                    holiday_zone=zone,
+                    date=o.date,
+                    manual=o.manual,
+                    action=o.action,
+                    name=o.name,
+                    new_date=o.new_date,
+                )
+                for o in upsert
+            )

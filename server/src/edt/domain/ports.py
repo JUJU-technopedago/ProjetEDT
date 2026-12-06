@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Protocol
 
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
+from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
 from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.unavailability import UnavailabilitySlot
 
@@ -371,6 +372,61 @@ class TeacherRepository(Protocol):
         Lève :class:`TeacherNotFoundError` si l'id n'est pas un professeur de
         l'établissement, :class:`RestoreConflictError` sinon en cas de refus.
         """
+        ...
+
+
+# --- Jours fériés (story 2.6) -------------------------------------------------------------
+
+
+class HolidaySourceUnavailableError(Exception):
+    """La source est injoignable, ou sa réponse est illisible."""
+
+
+class HolidayYearNotCoveredError(Exception):
+    """La source ne publie pas cette année (hors de son horizon) : ce n'est pas un échec."""
+
+
+class HolidaySource(Protocol):
+    """Source de jours fériés nationaux ; ``name`` est affiché (« Source : … »)."""
+
+    name: str
+
+    def fetch(self, country_code: str, holiday_zone: str | None, year: int) -> list[SourceHoliday]:
+        """Dates de ``year`` ; lève :class:`HolidaySourceUnavailableError` ou
+        :class:`HolidayYearNotCoveredError`. Seul appel réseau des jours fériés."""
+        ...
+
+
+class HolidayRepository(Protocol):
+    """Chaque méthode ne voit que les jours fériés de ``establishment_id``."""
+
+    def get_load(
+        self, establishment_id: int, country_code: str, holiday_zone: str | None, year: int
+    ) -> HolidayLoad | None: ...
+
+    def save_load(self, establishment_id: int, load: HolidayLoad, *, replace: bool) -> HolidayLoad:
+        """Enregistre le chargement de (pays, zone, année). Sans ``replace``, un chargement
+        déjà présent (ouverture concurrente) est gardé et renvoyé ; avec, il est remplacé.
+        Les corrections ne sont jamais touchées."""
+        ...
+
+    def list_overrides(
+        self, establishment_id: int, country_code: str, holiday_zone: str | None, year: int
+    ) -> list[HolidayOverride]:
+        """Corrections de (pays, zone) dont la date (d'origine ou d'ajout) tombe en ``year``."""
+        ...
+
+    def apply_overrides(
+        self,
+        establishment_id: int,
+        country_code: str,
+        holiday_zone: str | None,
+        remove: list[tuple[date, bool]],
+        upsert: list[HolidayOverride],
+    ) -> None:
+        """En une transaction, pour (pays, zone) : retire les corrections ``(date, manual)``
+        de ``remove``, puis écrit celles d'``upsert`` (une seule par ``(date, manual)``, la
+        nouvelle remplace l'ancienne)."""
         ...
 
 

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -25,15 +26,18 @@ from edt.adapters.db.repositories import (
     SqlAccountRepository,
     SqlCourseTypeRepository,
     SqlEstablishmentRepository,
+    SqlHolidayRepository,
     SqlRoomRepository,
     SqlSessionRepository,
     SqlTeacherRepository,
 )
+from edt.adapters.holidays.registry import build_sources, supported_countries
 from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
 from edt.application.auth import AuthService, SystemClock
 from edt.application.course_types import CourseTypeService
 from edt.application.establishments import EstablishmentService
+from edt.application.holidays import HolidayService
 from edt.application.rooms import RoomService
 from edt.application.teachers import TeacherService
 from edt.config import Settings, get_settings
@@ -44,6 +48,7 @@ from edt.web import (
     course_types,
     establishment_settings,
     establishments,
+    holidays,
     rooms,
     teachers,
 )
@@ -88,6 +93,7 @@ router.include_router(establishment_settings.countries_router)
 router.include_router(rooms.router)
 router.include_router(course_types.router)
 router.include_router(teachers.router)
+router.include_router(holidays.router)
 
 
 async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
@@ -123,7 +129,7 @@ async def _unhandled_exception_handler(_request: Request, exc: Exception) -> JSO
     return error_response(500, Code.ERREUR_INTERNE)
 
 
-def _lifespan(settings: Settings):  # noqa: ANN202
+def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None):  # noqa: ANN202
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         configure_logging()
@@ -142,6 +148,8 @@ def _lifespan(settings: Settings):  # noqa: ANN202
         room_repository = SqlRoomRepository(session_factory)
         course_type_repository = SqlCourseTypeRepository(session_factory)
         teacher_repository = SqlTeacherRepository(session_factory)
+        holiday_repository = SqlHolidayRepository(session_factory)
+        holiday_sources = build_sources(holiday_transport)
         application.state.auth_service = AuthService(
             accounts=accounts,
             sessions=SqlSessionRepository(session_factory),
@@ -157,6 +165,8 @@ def _lifespan(settings: Settings):  # noqa: ANN202
             rooms=room_repository,
             course_types=course_type_repository,
             teachers=teacher_repository,
+            holidays=holiday_repository,
+            countries=supported_countries(),
         )
         application.state.room_service = RoomService(rooms=room_repository, clock=clock)
         application.state.course_type_service = CourseTypeService(
@@ -165,15 +175,25 @@ def _lifespan(settings: Settings):  # noqa: ANN202
         application.state.teacher_service = TeacherService(
             teachers=teacher_repository, clock=clock
         )
+        application.state.holiday_service = HolidayService(
+            holidays=holiday_repository,
+            official=holiday_sources.official,
+            fallback=holiday_sources.fallback,
+            clock=clock,
+        )
         try:
             yield
         finally:
+            holiday_sources.close()
             engine.dispose()
 
     return lifespan
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, holiday_transport: httpx.BaseTransport | None = None
+) -> FastAPI:
+    """``holiday_transport`` remplace le réseau des sources de jours fériés (tests)."""
     settings = settings or get_settings()
     docs = settings.is_development
     application = FastAPI(
@@ -182,7 +202,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/api/docs" if docs else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if docs else None,
-        lifespan=_lifespan(settings),
+        lifespan=_lifespan(settings, holiday_transport),
     )
     application.include_router(router)
     if settings.spa_dir is not None:

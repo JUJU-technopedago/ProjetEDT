@@ -1,11 +1,11 @@
 import { useParams, useSearchParams } from 'react-router'
 import { TabsContent } from '@/components/ui/tabs'
 import { findEstablishment, useEstablishments } from '@/features/establishments/establishments'
-import { EmptyState } from '@/features/shell/EmptyState'
 import { PageTitle } from '@/features/shell/PageTitle'
 import { t } from '@/i18n'
 import { CourseTypesPanel } from './CourseTypesPanel'
 import { type TabName, codeText, useCountries, useSettings, useTabs } from './establishment-api'
+import { HolidaysPanel } from './HolidaysPanel'
 import { LogoField } from './LogoField'
 import { RoomsPanel } from './RoomsPanel'
 import { SettingsForm } from './SettingsForm'
@@ -23,10 +23,6 @@ const TAB_LABELS: Record<TabName, string> = {
   'jours-feries': 'app.pages.establishment.tabs.jours-feries',
 }
 
-/** État vide rédigé des onglets dont le contenu arrive avec la story 2.6. */
-const EMPTY_TEXTS: Record<Exclude<TabName, 'reglages' | 'types-de-cours' | 'salles' | 'professeurs'>, string> = {
-  'jours-feries': 'app.pages.establishment.empty.jours-feries',
-}
 const TAB_PARAM = 'onglet'
 
 function isTab(value: string | null): value is TabName {
@@ -123,11 +119,10 @@ export function EstablishmentPage() {
           {/* Remonté à chaque établissement : l'ordre et la saisie repartent du serveur. */}
           <TeachersPanel key={establishmentId} establishmentId={establishmentId} />
         </TabsContent>
-        {Object.entries(EMPTY_TEXTS).map(([tab, text]) => (
-          <TabsContent key={tab} value={tab}>
-            <EmptyState>{t(text)}</EmptyState>
-          </TabsContent>
-        ))}
+        <TabsContent value="jours-feries">
+          {/* Remonté à chaque établissement : l'année repart de l'année en cours. */}
+          <HolidaysPanel key={establishmentId} establishmentId={establishmentId} />
+        </TabsContent>
       </StatusTabs>
     </>
   )
