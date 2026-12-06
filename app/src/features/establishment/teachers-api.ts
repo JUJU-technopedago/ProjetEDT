@@ -1,12 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiRequestError, api } from '@/api/client'
+import { toast } from 'sonner'
+import { ApiRequestError, api, isApiError } from '@/api/client'
 import type { components } from '@/api/schema'
 import { establishmentsQueryKey } from '@/features/establishments/establishments'
-import { tabsQueryKey, toastIfSaveFailed } from './establishment-api'
+import { codeText, tabsQueryKey, toastIfSaveFailed } from './establishment-api'
 
 export type Teacher = components['schemas']['TeacherResponse']
 export type TeacherInput = components['schemas']['TeacherRequest']
 export type TeacherState = components['schemas']['TeacherState']
+export type UnavailabilitySlot = components['schemas']['UnavailabilitySlotRequest']
+
+/** Refus d'une écriture hors de la grille (archivage, « Annuler », indisponibilités) : Toast du code. */
+export function toastRefusal(error: unknown) {
+  if (error instanceof ApiRequestError && error.status < 500 && isApiError(error.body)) {
+    toast.error(codeText(error.body.code, error.body.params))
+  }
+}
 
 /** Professeurs actifs ; `[…, 'archived']` : liste archivés compris (même préfixe, relue avec). */
 export const teachersQueryKey = (id: number) => [...establishmentsQueryKey, id, 'teachers'] as const
@@ -125,6 +134,20 @@ export function useTeacherMutations(id: number) {
     onSuccess: put,
   })
 
+  /** Remplace toutes les indisponibilités récurrentes ; le professeur renvoyé est posé dans le cache. */
+  const replaceUnavailability = useMutation({
+    ...options,
+    mutationFn: async ({ teacherId, slots }: { teacherId: number; slots: UnavailabilitySlot[] }) => {
+      const { data, error, response } = await api.PUT(
+        '/api/establishments/{establishment_id}/teachers/{teacher_id}/unavailability',
+        { ...teacherPath(id, teacherId), body: { weekly_unavailability: slots } },
+      )
+      if (data) return data
+      throw new ApiRequestError(response.status, error)
+    },
+    onSuccess: put,
+  })
+
   /** « Annuler » : rétablit `previous` (`null` : retire un professeur tout juste créé) si le professeur vaut `expected`. */
   const restore = useMutation({
     ...options,
@@ -149,5 +172,5 @@ export function useTeacherMutations(id: number) {
     },
   })
 
-  return { create, replace, setArchived, restore }
+  return { create, replace, setArchived, restore, replaceUnavailability }
 }

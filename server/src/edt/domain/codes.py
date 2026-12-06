@@ -68,6 +68,9 @@ class Code(StrEnum):
     VOLUME_PROFESSEUR_INVALIDE = "VOLUME_PROFESSEUR_INVALIDE"
     ONGLET_PROFESSEURS_FAIT = "ONGLET_PROFESSEURS_FAIT"
 
+    # Story 2.5 : indisponibilités récurrentes (``params.field`` et ``params.index``).
+    INDISPONIBILITE_INVALIDE = "INDISPONIBILITE_INVALIDE"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

@@ -260,6 +260,7 @@ describe('onglets', () => {
         planned_minutes: 1920,
         archived: false,
         display_name: 'Sophie M.',
+        weekly_unavailability: [],
       },
     ]
     renderApp('/e/1/etablissement?onglet=professeurs')

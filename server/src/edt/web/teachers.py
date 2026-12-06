@@ -7,6 +7,9 @@ RESSOURCE_INTROUVABLE``. Volume en minutes entières ; niveaux CECRL ``A1`` à `
 
 Aucune route ne supprime un professeur : il est archivé (AD-14). Seul l'« Annuler » d'une
 création (``restore`` avec ``previous`` nul) retire la ligne.
+
+Indisponibilités récurrentes (story 2.5) : ``PUT /{teacher_id}/unavailability`` remplace
+toutes les plages d'un professeur actif ; chaque réponse porte ``weekly_unavailability``.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from edt.application.teachers import (
     EstablishmentRuleError,
@@ -58,6 +61,14 @@ def _not_found() -> ApiError:
     return ApiError(404, Code.RESSOURCE_INTROUVABLE)
 
 
+class UnavailabilitySlotResponse(BaseModel):
+    """Plage hebdomadaire ``[start_minute, end_minute)`` du jour ISO ``weekday`` (1–6)."""
+
+    weekday: int
+    start_minute: int
+    end_minute: int
+
+
 class TeacherResponse(BaseModel):
     """Professeur de l'établissement. ``display_name`` : forme affichée hors de la fiche
     (« Sophie M. », suivie de « #id » si un autre professeur la partage)."""
@@ -70,6 +81,7 @@ class TeacherResponse(BaseModel):
     planned_minutes: int
     archived: bool
     display_name: str
+    weekly_unavailability: list[UnavailabilitySlotResponse]
 
 
 class TeacherRequest(BaseModel):
@@ -112,6 +124,28 @@ class TeacherState(BaseModel):
         return fields, self.archived
 
 
+class UnavailabilitySlotRequest(BaseModel):
+    """Plage saisie ; jours et bornes sont vérifiés par le domaine (``null`` = vide)."""
+
+    weekday: Number
+    start_minute: Number
+    end_minute: Number
+
+
+class UnavailabilityRequest(BaseModel):
+    """Toutes les indisponibilités récurrentes du professeur (``[]`` : toujours disponible).
+    Le serveur fusionne les plages qui se touchent ou se recouvrent, puis les trie."""
+
+    # Au plus une plage par cellule de la grille (6 jours × 30 cellules).
+    weekly_unavailability: list[UnavailabilitySlotRequest] = Field(max_length=180)
+
+    def as_input(self) -> list[tuple[object, object, object]]:
+        return [
+            (slot.weekday, slot.start_minute, slot.end_minute)
+            for slot in self.weekly_unavailability
+        ]
+
+
 class RestoreTeacherRequest(BaseModel):
     """« Annuler » : si le professeur est exactement dans l'état ``expected``, rétablir
     ``previous``. ``previous`` nul retire un professeur tout juste créé et jamais modifié.
@@ -133,6 +167,12 @@ def _response(named: NamedTeacher) -> TeacherResponse:
         planned_minutes=teacher.planned_minutes,
         archived=teacher.archived,
         display_name=named.display_name,
+        weekly_unavailability=[
+            UnavailabilitySlotResponse(
+                weekday=slot.weekday, start_minute=slot.start_minute, end_minute=slot.end_minute
+            )
+            for slot in teacher.weekly_unavailability
+        ],
     )
 
 
@@ -175,6 +215,27 @@ def replace_teacher(
 ) -> TeacherResponse:
     try:
         return _response(service.replace(establishment.id, teacher_id, body.as_input()))
+    except EstablishmentRuleError as exc:
+        raise _rule_error(exc) from None
+    except TeacherNotFoundError:
+        raise _not_found() from None
+
+
+@router.put(
+    "/{teacher_id}/unavailability",
+    response_model=TeacherResponse,
+    operation_id="replace_teacher_unavailability",
+    responses={422: {"model": ErrorResponse}},
+)
+def replace_teacher_unavailability(
+    teacher_id: int, body: UnavailabilityRequest, establishment: Active, service: Service
+) -> TeacherResponse:
+    """Remplace toutes les indisponibilités récurrentes d'un professeur actif ; renvoie le
+    professeur à jour. Professeur archivé : ``404 RESSOURCE_INTROUVABLE``."""
+    try:
+        return _response(
+            service.replace_unavailability(establishment.id, teacher_id, body.as_input())
+        )
     except EstablishmentRuleError as exc:
         raise _rule_error(exc) from None
     except TeacherNotFoundError:

@@ -382,6 +382,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/establishments/{establishment_id}/teachers/{teacher_id}/unavailability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace Teacher Unavailability
+         * @description Remplace toutes les indisponibilités récurrentes d'un professeur actif ; renvoie le
+         *     professeur à jour. Professeur archivé : ``404 RESSOURCE_INTROUVABLE``.
+         */
+        put: operations["replace_teacher_unavailability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -721,6 +742,8 @@ export interface components {
             planned_minutes: number;
             /** Preferred Levels */
             preferred_levels: string[];
+            /** Weekly Unavailability */
+            weekly_unavailability: components["schemas"]["UnavailabilitySlotResponse"][];
         };
         /**
          * TeacherState
@@ -739,6 +762,39 @@ export interface components {
             planned_minutes: number;
             /** Preferred Levels */
             preferred_levels: string[];
+        };
+        /**
+         * UnavailabilityRequest
+         * @description Toutes les indisponibilités récurrentes du professeur (``[]`` : toujours disponible).
+         *     Le serveur fusionne les plages qui se touchent ou se recouvrent, puis les trie.
+         */
+        UnavailabilityRequest: {
+            /** Weekly Unavailability */
+            weekly_unavailability: components["schemas"]["UnavailabilitySlotRequest"][];
+        };
+        /**
+         * UnavailabilitySlotRequest
+         * @description Plage saisie ; jours et bornes sont vérifiés par le domaine (``null`` = vide).
+         */
+        UnavailabilitySlotRequest: {
+            /** End Minute */
+            end_minute: number | null;
+            /** Start Minute */
+            start_minute: number | null;
+            /** Weekday */
+            weekday: number | null;
+        };
+        /**
+         * UnavailabilitySlotResponse
+         * @description Plage hebdomadaire ``[start_minute, end_minute)`` du jour ISO ``weekday`` (1–6).
+         */
+        UnavailabilitySlotResponse: {
+            /** End Minute */
+            end_minute: number;
+            /** Start Minute */
+            start_minute: number;
+            /** Weekday */
+            weekday: number;
         };
     };
     responses: never;
@@ -2447,6 +2503,69 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replace_teacher_unavailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teacher_id: number;
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnavailabilityRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

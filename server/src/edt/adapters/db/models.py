@@ -209,3 +209,35 @@ class TeacherRow(Base):
     archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime())
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+# --- Indisponibilités récurrentes (story 2.5) --------------------------------------------
+
+
+class WeeklyUnavailabilityRow(Base):
+    """Plage hebdomadaire continue où un professeur ne peut pas enseigner : jour ISO
+    (1–6), début et fin en minutes (420–1320, multiples de 30). Supprimée avec le
+    professeur (« Annuler » d'une création) ou l'établissement."""
+
+    __tablename__ = "weekly_unavailability"
+    __table_args__ = (
+        CheckConstraint("weekday BETWEEN 1 AND 6", name="weekday_range"),
+        CheckConstraint(
+            "start_minute >= 420 AND end_minute <= 1320 AND end_minute > start_minute",
+            name="minutes_range",
+        ),
+        CheckConstraint(
+            "start_minute % 30 = 0 AND end_minute % 30 = 0", name="minutes_step"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    teacher_id: Mapped[int] = mapped_column(
+        ForeignKey("teacher.id", ondelete="CASCADE"), index=True
+    )
+    weekday: Mapped[int] = mapped_column(Integer)
+    start_minute: Mapped[int] = mapped_column(Integer)
+    end_minute: Mapped[int] = mapped_column(Integer)

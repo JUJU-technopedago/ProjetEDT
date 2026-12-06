@@ -1,7 +1,5 @@
 import { EllipsisIcon } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
-import { toast } from 'sonner'
-import { ApiRequestError, isApiError } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -10,7 +8,6 @@ import { toastUndo } from '@/components/toasts'
 import { t } from '@/i18n'
 import { formatDuration } from '@/lib/format'
 import { EditableTable, EditableTableSkeleton, type EditableColumn } from './EditableTable'
-import { codeText } from './establishment-api'
 import { hoursText, minutesOfHours } from './input'
 import { LEVELS, levelLabel, levelsOf, levelsText, parseLevels } from './levels'
 import {
@@ -18,10 +15,13 @@ import {
   type TeacherInput,
   type TeacherState,
   stateOf,
+  toastRefusal,
   useArchivedTeachers,
   useTeacherMutations,
   useTeachers,
 } from './teachers-api'
+import { UnavailabilitySheet } from './UnavailabilitySheet'
+import { unavailabilitySummary } from './unavailability'
 
 /** Saisie d'une ligne, en texte : niveaux « A1,A2,B1* » (`*` = préféré), volume en heures « 32 ». */
 type TeacherDraft = {
@@ -60,13 +60,6 @@ const sameState = (a: TeacherState, b: TeacherState) => JSON.stringify(a) === JS
 /** Nom complet de la fiche, unique grâce à l'identifiant (homonymes permis). */
 const rowLabel = (teacher: Teacher) => `${teacher.first_name} ${teacher.last_name} #${teacher.id}`
 
-/** Refus d'une écriture hors de la grille (archivage, « Annuler ») : Toast du code. */
-function toastRefusal(error: unknown) {
-  if (error instanceof ApiRequestError && error.status < 500 && isApiError(error.body)) {
-    toast.error(codeText(error.body.code, error.body.params))
-  }
-}
-
 /** Niveaux en lecture seule (DESIGN.md « Badge de niveau ») : `Badge` outline, étoile pleine si préféré. */
 function LevelsText({ teacher }: { teacher: Teacher }) {
   const states = parseLevels(levelsText(teacher.allowed_levels, teacher.preferred_levels))
@@ -84,6 +77,29 @@ function LevelsText({ teacher }: { teacher: Teacher }) {
   )
 }
 
+/** Résumé des indisponibilités récurrentes (« Toujours disponible », « Indisponible : mar. 9 h–12 h »). */
+function UnavailabilitySummary({ teacher }: { teacher: Teacher }) {
+  return <span className="tabular-nums">{unavailabilitySummary(teacher.weekly_unavailability)}</span>
+}
+
+/** Colonne « Indisponibilités » d'un professeur actif : résumé et bouton qui ouvre la grille. */
+function UnavailabilityCell({ teacher, onOpen }: { teacher: Teacher; onOpen: (teacher: Teacher) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <UnavailabilitySummary teacher={teacher} />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={t('app.pages.establishment.teachers.unavailabilityButton', { name: rowLabel(teacher) })}
+        onClick={() => onOpen(teacher)}
+      >
+        {t('app.pages.establishment.teachers.unavailability')}
+      </Button>
+    </div>
+  )
+}
+
 /** Archivés, sous le tableau : lecture seule, mention « (archivé) », menu « Réactiver ». */
 function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarchive: (teacher: Teacher) => void }) {
   if (teachers.length === 0) return <p className="text-muted-foreground">{t('app.pages.establishment.teachers.noArchived')}</p>
@@ -97,6 +113,7 @@ function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarc
           <TableHead>{t('app.pages.establishment.teachers.lastName')}</TableHead>
           <TableHead>{t('app.pages.establishment.teachers.levels')}</TableHead>
           <TableHead>{t('app.pages.establishment.teachers.planned')}</TableHead>
+          <TableHead>{t('app.pages.establishment.teachers.unavailability')}</TableHead>
           <TableHead>
             <span className="sr-only">{t('app.editableTable.actions')}</span>
           </TableHead>
@@ -114,6 +131,9 @@ function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarc
               <LevelsText teacher={teacher} />
             </TableCell>
             <TableCell className="tabular-nums">{formatDuration(teacher.planned_minutes)}</TableCell>
+            <TableCell>
+              <UnavailabilitySummary teacher={teacher} />
+            </TableCell>
             <TableCell className="w-12 text-right">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -138,6 +158,9 @@ function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarc
  * par mois). Un professeur est archivé par le menu de sa ligne, jamais supprimé ; création,
  * modification, archivage et réactivation offrent « Annuler » (10 s). Les Toasts nomment le
  * professeur par sa forme courte calculée par le serveur (`display_name`).
+ *
+ * Colonne « Indisponibilités » (story 2.5) : résumé et bouton qui ouvre la grille de la
+ * semaine dans un `Sheet` ; les archivés n'en montrent que le résumé.
  */
 export function TeachersPanel({ establishmentId }: { establishmentId: number }) {
   const checkboxId = useId()
@@ -145,6 +168,9 @@ export function TeachersPanel({ establishmentId }: { establishmentId: number }) 
   const [showArchived, setShowArchived] = useState(false)
   const archived = useArchivedTeachers(establishmentId, showArchived)
   const { create, replace, setArchived, restore } = useTeacherMutations(establishmentId)
+  // Professeur dont la grille est ouverte (relu dans la liste pour suivre le cache).
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const editing = teachers.data?.find((teacher) => teacher.id === editingId)
 
   const columns = useMemo<readonly EditableColumn<TeacherDraft, Teacher>[]>(
     () => [
@@ -164,6 +190,13 @@ export function TeachersPanel({ establishmentId }: { establishmentId: number }) 
         label: t('app.pages.establishment.teachers.plannedLabel'),
         suffix: t('app.pages.establishment.teachers.hoursSuffix'),
         kind: 'number',
+      },
+      {
+        key: 'unavailability',
+        header: t('app.pages.establishment.teachers.unavailability'),
+        kind: 'display',
+        className: 'min-w-56',
+        render: ({ row }) => (row ? <UnavailabilityCell teacher={row} onOpen={(teacher) => setEditingId(teacher.id)} /> : ''),
       },
     ],
     [],
@@ -254,6 +287,14 @@ export function TeachersPanel({ establishmentId }: { establishmentId: number }) 
         ) : (
           <p role="status">{t('app.pages.establishment.teachers.loading')}</p>
         ))}
+      {editing && (
+        <UnavailabilitySheet
+          key={editing.id}
+          establishmentId={establishmentId}
+          teacher={editing}
+          onClose={() => setEditingId(null)}
+        />
+      )}
     </div>
   )
 }

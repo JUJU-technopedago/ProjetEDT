@@ -124,7 +124,32 @@
           "created": "{name} : ajout effectué.",
           "updated": "{name} : modification effectuée.",
           "archived": "{name} : archivage effectué.",
-          "unarchived": "{name} : réactivation effectuée."
+          "unarchived": "{name} : réactivation effectuée.",
+          "unavailability": "Indisponibilités",
+          "unavailabilityButton": "Indisponibilités de {name}"
+        },
+        "unavailability": {
+          "title": "Indisponibilités de {name}",
+          "description": "Cocher les créneaux où ce professeur ne peut jamais enseigner. Il est disponible partout ailleurs.",
+          "gridLabel": "Indisponibilités de la semaine",
+          "cell": "{day} {range}, {state}",
+          "cellHatched": "{day} {range}, {state}, horaire de cours",
+          "on": "indisponible",
+          "off": "disponible",
+          "legendOn": "Indisponible",
+          "legendOff": "Disponible",
+          "legendHatched": "Horaire de cours",
+          "always": "Toujours disponible",
+          "summary": "Indisponible : {slots}",
+          "summaryMore": "Indisponible : {slots} + {more}",
+          "copyMonday": "Copier le lundi sur toute la semaine",
+          "clear": "Tout effacer",
+          "save": "Enregistrer",
+          "saved": "{name} : indisponibilités enregistrées.",
+          "confirmTitle": "Fermer sans enregistrer ?",
+          "confirmBody": "Les modifications de la grille seront perdues.",
+          "confirmKeep": "Continuer la saisie",
+          "confirmDiscard": "Fermer sans enregistrer"
         },
         "zones": {
           "metropole": "Métropole",
@@ -252,6 +277,7 @@
     "NIVEAU_PREFERE_NON_AUTORISE": "Un niveau préféré doit aussi être autorisé.",
     "VOLUME_PROFESSEUR_INVALIDE": "Le volume habituel doit être compris entre {min_minutes} et {max_minutes}.",
     "ONGLET_PROFESSEURS_FAIT": "{count, plural, one {# professeur} other {# professeurs}}",
+    "INDISPONIBILITE_INVALIDE": "Indisponibilité invalide : du lundi au samedi, de 7 h à 22 h, par pas de {step_minutes}, la fin après le début.",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

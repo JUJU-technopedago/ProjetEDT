@@ -68,6 +68,11 @@ export function formatTime(minutes: number): string {
     : t('app.format.timeWithMinutes', { hour, minute: minuteFormat.format(minute) })
 }
 
+/** Plage horaire en minutes depuis minuit : `540`, `720` → « 9 h–12 h ». */
+export function formatTimeRange(start: number, end: number): string {
+  return `${formatTime(start)}–${formatTime(end)}`
+}
+
 const durationHourFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
 
 /** Durée en minutes → « 60 h », « 55 h 30 », « 45 min » (volumes horaires). */
@@ -86,10 +91,11 @@ export function formatDuration(minutes: number): string {
 // 1er janvier 2024 : un lundi (jour ISO 1).
 const weekdayFormats = {
   long: new Intl.DateTimeFormat(LOCALE, { weekday: 'long', timeZone: 'UTC' }),
+  short: new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'UTC' }),
   narrow: new Intl.DateTimeFormat(LOCALE, { weekday: 'narrow', timeZone: 'UTC' }),
 }
 
-/** Jour ISO (1 = lundi … 7 = dimanche) → « lundi » (`long`) ou « L » (`narrow`). */
+/** Jour ISO (1 = lundi … 7 = dimanche) → « lundi » (`long`), « lun. » (`short`) ou « L » (`narrow`). */
 export function formatWeekday(isoDay: number, style: keyof typeof weekdayFormats = 'long'): string {
   if (!Number.isInteger(isoDay) || isoDay < 1 || isoDay > 7) throw new RangeError(`Jour ISO attendu : ${isoDay}`)
   return weekdayFormats[style].format(new Date(Date.UTC(2024, 0, isoDay)))

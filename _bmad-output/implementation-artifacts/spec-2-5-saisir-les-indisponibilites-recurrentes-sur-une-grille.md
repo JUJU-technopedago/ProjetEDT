@@ -2,7 +2,8 @@
 title: 'Story 2.5 : Saisir les indisponibilités récurrentes sur une grille'
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: 'd0e22c2f1bb68dc5ddf3f17b27fab463bfa14c59'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -27,6 +28,7 @@ context:
 - Résumé dans une colonne « Indisponibilités » du tableau : « Toujours disponible » sans plage ; sinon « Indisponible : mar. 9 h–12 h, jeu. 14 h–16 h », puis « + N » s'il y a plus de deux plages. Le résumé est formaté par `Intl` (`formatTime`, jour abrégé). Le bouton « Indisponibilités » de la ligne ouvre le `Sheet`.
 - Le `Sheet` a pour titre « Indisponibilités de {display_name} ». Les horaires de tous les types de cours y sont hachurés en repère : une cellule est hachurée si elle recoupe un créneau.
 - **Souris, glisser en zone (décision de Julien) :** glisser dessine un rectangle entre la cellule de départ et la cellule sous le pointeur, sur plusieurs jours et plusieurs heures. Toutes les cellules du rectangle prennent l'inverse de l'état de la cellule de départ : elles sont grisées (indisponibles) si le départ est vide, vidées s'il est coché. Pendant le geste, le rectangle s'affiche en aperçu ; il est appliqué au relâchement, et `Échap` pendant le geste l'abandonne. Un clic n'agit que sur une cellule.
+- **Tablette et souris (décision de Julien, revue) :** le glisser en zone marche de la même façon à la souris, au doigt et au stylet ; un appui bref n'agit que sur une cellule, et glisser dans la grille ne fait pas défiler le panneau.
 - Clavier : une seule tabulation entre dans la grille. Les flèches déplacent la cellule active ; `Espace` coche ou décoche. `Maj`+flèches étend une sélection rectangulaire depuis la cellule de départ, puis `Espace` donne à toute la sélection l'inverse de l'état de la cellule active (même règle que le glisser). Chaque cellule est annoncée « Mardi 9 h–9 h 30, indisponible » ou « …, disponible ».
 - « Copier le lundi sur toute la semaine » remplace mardi–samedi par le lundi. « Tout effacer » vide la grille. Ces deux actions agissent sur la saisie, qui n'est écrite qu'au clic sur « Enregistrer ».
 - Fermer le `Sheet` avec des modifications non enregistrées ouvre un `AlertDialog` : « Fermer sans enregistrer ? » avec « Continuer la saisie » et « Fermer sans enregistrer ».
@@ -73,12 +75,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `server/src/edt/domain/` : `unavailability.py` (constante de pas, validation, fusion, tri), code `INDISPONIBILITE_INVALIDE` ; `i18n/fr.json`.
-- [ ] `server/src/edt/adapters/db/` : `WeeklyUnavailabilityRow`, dépôt (`replace_unavailability`, lecture groupée avec `list`), migration `0007`.
-- [ ] `server/src/edt/application/teachers.py`, `web/teachers.py` ; régénérer `schema.d.ts`.
-- [ ] `app/src/features/establishment/` : `unavailability.ts`, `UnavailabilityGrid.tsx`, `UnavailabilitySheet.tsx`, colonne et bouton dans `TeachersPanel.tsx`, mutation dans `teachers-api.ts` ; `lib/format.ts`.
-- [ ] Tests serveur : une ligne de la matrice par test, isolation, colonnes exactes de `weekly_unavailability`, cascade.
-- [ ] Tests SPA : glisser en zone (rectangle sur plusieurs jours qui coche, puis qui décoche ; aperçu ; `Échap` pendant le geste), clic seul, clavier (flèches, `Espace`, `Maj`+flèches), nom accessible des cellules, copie du lundi, tout effacer, confirmation à la fermeture, Enregistrer → résumé et Toast, hachures, archivés en lecture seule ; tests de `unavailability.ts`.
+- [x] `server/src/edt/domain/` : `unavailability.py` (constante de pas, validation, fusion, tri), code `INDISPONIBILITE_INVALIDE` ; `i18n/fr.json`.
+- [x] `server/src/edt/adapters/db/` : `WeeklyUnavailabilityRow`, dépôt (`replace_unavailability`, lecture groupée avec `list`), migration `0007`.
+- [x] `server/src/edt/application/teachers.py`, `web/teachers.py` ; régénérer `schema.d.ts`.
+- [x] `app/src/features/establishment/` : `unavailability.ts`, `UnavailabilityGrid.tsx`, `UnavailabilitySheet.tsx`, colonne et bouton dans `TeachersPanel.tsx`, mutation dans `teachers-api.ts` ; `lib/format.ts`.
+- [x] Tests serveur : une ligne de la matrice par test, isolation, colonnes exactes de `weekly_unavailability`, cascade.
+- [x] Tests SPA : glisser en zone (rectangle sur plusieurs jours qui coche, puis qui décoche ; aperçu ; `Échap` pendant le geste), clic seul, clavier (flèches, `Espace`, `Maj`+flèches), nom accessible des cellules, copie du lundi, tout effacer, confirmation à la fermeture, Enregistrer → résumé et Toast, hachures, archivés en lecture seule ; tests de `unavailability.ts`.
 
 **Acceptance Criteria:**
 - Given Sophie MARTIN sans indisponibilité, when j'ouvre « Indisponibilités », coche au clavier mardi 9 h–12 h et enregistre, then sa ligne affiche « Indisponible : mar. 9 h–12 h » et le Toast « Sophie M. : indisponibilités enregistrées. ».
@@ -87,9 +89,39 @@ context:
 
 ## Implementation Notes
 
+- **Domaine** (`domain/unavailability.py`) : `UNAVAILABILITY_STEP_MINUTES = 30`, `UnavailabilitySlot` (ordonnable), `validate_unavailability` (entiers stricts, `540.0` accepté, `bool` refusé), `merge` (tri puis fusion des plages qui se touchent ou se recouvrent, jamais entre deux jours). Refus `INDISPONIBILITE_INVALIDE` avec `params.field` (`weekday`, `start_minute`, `end_minute`), `params.index` (rang dans la saisie, à partir de 0) et `params.step_minutes` (mis en forme « 30 min » par la SPA).
+- **Stockage** : `weekly_unavailability (id, establishment_id, teacher_id, weekday, start_minute, end_minute)`, sans horodatage ; `CHECK` jour 1–6, bornes 420–1320, fin > début, multiples de 30 ; `ON DELETE CASCADE` vers `teacher` et `establishment` ; index sur `teacher_id`. Migration `0007`, révision figée des tests passée à `0007`.
+- **Dépôt** : `list` lit toutes les plages de l'établissement en une requête et les range par professeur ; `replace_unavailability` (verrou d'écriture, `_own`, archivé = `TeacherNotFoundError`) ne réécrit les lignes et ne touche `updated_at` que si les plages changent (même règle que `replace`). `Teacher.weekly_unavailability` est hors de `state()` : « Annuler » (2.4) ne compare ni ne rétablit les plages.
+- **API** : `PUT …/teachers/{id}/unavailability` corps `{"weekly_unavailability": [{weekday, start_minute, end_minute}]}` (`StrictInt | StrictFloat | null`, le domaine juge) ; réponse `TeacherResponse`, qui porte désormais `weekly_unavailability` sur toutes les routes.
+- **SPA** : `unavailability.ts` (grille `[jour][ligne]`, plages ↔ cellules, rectangle, copie du lundi, hachures, nom accessible, résumé), `UnavailabilityGrid.tsx` (`<table role="grid">`, tabindex itinérant, glisser par `pointerdown`/`pointerenter` + `pointerup`/`Échap` sur la fenêtre, `Maj`+flèches = sélection `aria-selected`, `onGestureChange` pour que `Échap` d'un geste ne ferme pas le panneau), `UnavailabilitySheet.tsx` (Sheet contrôlé ; fermeture avec modifications → `AlertDialog` ; Enregistrer → Toast simple sans « Annuler », fermeture). Colonne « Indisponibilités » dans `TeachersPanel` (résumé + bouton « Indisponibilités », nom accessible « Indisponibilités de Sophie MARTIN #1 ») et résumé seul chez les archivés. `toastRefusal` déplacé dans `teachers-api.ts`. `formatWeekday(…, 'short')` et `formatTimeRange` ajoutés à `lib/format.ts`.
+- **Thème** : jetons `unavailability-cell` (`#525252`) et `unavailability-cell-border` (`#737373`) ; l'ancien jeton inutilisé `availability-cell-border` est renommé. Hachures en `repeating-linear-gradient`, doublées dans le nom accessible (« …, horaire de cours »).
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+Itération 0 (trois couches : blind, edge-case, verification-gap).
+
+| # | Constat | Verdict | Route | Preuve |
+|---|---|---|---|---|
+| 1 | Sélection `Maj`+flèches gardée après sortie de la grille : `Échap` ne ferme plus le `Sheet` | medium | patch | `anchor` n'est jamais effacé au blur ; `gesture` reste vrai et `onEscapeKeyDown` annule `Échap`. |
+| 2 | Glisser interrompu (`pointercancel`, perte de focus de la fenêtre) jamais terminé | low | patch | Seuls `pointerup` et `Échap` sont écoutés ; correction directe. |
+| 3 | « Enregistrer » actif sans modification : PUT inutile et Toast trompeur | low | patch | Bouton désactivé seulement pendant l'envoi. |
+| 4 | Aucun test SPA d'un refus à l'enregistrement | medium | patch | Pré-vérifié (verification-gap). |
+| 5 | Liste de plages sans taille maximale | low | patch | `UnavailabilityRequest` sans `max_length` ; correction directe. |
+| 6 | Aucun test qu'un enregistrement sans changement laisse `updated_at` | medium | patch | Pré-vérifié ; retirer la garde `current != slots` ne casse aucun test. |
+| 7 | Aucun test des plages renvoyées par modification, archivage, réactivation | medium | patch | Pré-vérifié (gap de régression). |
+| 8 | Ces routes renvoient `weekly_unavailability: []` | false | rejet | Le service relit via `_one` → `list`, qui charge les plages ; le dépôt seul les omet. |
+| 9 | Le `Sheet` peut effacer les plages après une réponse vide en cache | false | rejet | Dépend du n° 8, réfuté. |
+| 10 | Glisser au doigt ou au stylet inopérant | medium | patch | Rejeté d'abord (intention « souris »), puis Julien a décidé « tablette et souris » : `touch-action: none` et cellule courante lue au `pointermove`. |
+| 11 | Validation avant la recherche du professeur : 422 au lieu de 404 | low | rejet | Même ordre que la modification d'un professeur (2.4). |
+| 12 | Statuts spec et sprint divergents | false | rejet | Le sprint suit à l'étape 5. |
+| 13 | Bornes de la grille écrites dans le texte i18n | low | rejet | Bornes constantes ; seul le pas deviendra réglable. |
+| 14 | Pas d'index sur `establishment_id` | low | rejet | Quelques centaines de lignes par établissement. |
+| 15 | Professeur archivé ailleurs pendant la saisie : le `Sheet` disparaît | low | rejet | Cas rare ; correctif = instantané et message. |
+| 16 | `latest.current` en retard au relâchement | low | rejet | React vide les effets passifs avant l'événement discret suivant. |
+| 17 | Fermer pendant l'envoi : enregistrement gardé, Toast perdu | low | rejet | Envoi bref ; correctif = garde supplémentaire. |
+| 18 | `saved` recalculé à la relecture pendant la saisie | low | rejet | Dernier enregistrement gagnant, comme les autres tableaux. |
 
 ## Verification
 

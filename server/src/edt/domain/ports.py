@@ -11,6 +11,7 @@ from typing import Protocol
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
 from edt.domain.teachers import TeacherFields, TeacherState
+from edt.domain.unavailability import UnavailabilitySlot
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,6 +283,8 @@ class Teacher:
     preferred_levels: tuple[str, ...]
     planned_minutes: int
     archived: bool
+    # Indisponibilités récurrentes (story 2.5), triées ; hors de l'état rétabli par « Annuler ».
+    weekly_unavailability: tuple[UnavailabilitySlot, ...] = ()
 
     def fields(self) -> TeacherFields:
         return TeacherFields(
@@ -309,7 +312,7 @@ class TeacherRepository(Protocol):
     supprime un professeur, hors l'« Annuler » d'une création (:meth:`restore`)."""
 
     def list(self, establishment_id: int) -> list[Teacher]:
-        """Tous les professeurs, archivés compris."""
+        """Tous les professeurs, archivés compris, avec leurs indisponibilités récurrentes."""
         ...
 
     def count_active(self, establishment_id: int) -> int: ...
@@ -339,6 +342,18 @@ class TeacherRepository(Protocol):
     ) -> Teacher:
         """Remplace le nom d'un professeur archivé (niveaux et volume gardés) ; lève
         :class:`TeacherNotFoundError` ou :class:`TeacherActiveError`."""
+        ...
+
+    def replace_unavailability(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        slots: tuple[UnavailabilitySlot, ...],
+        now: datetime,
+    ) -> Teacher:
+        """Remplace toutes les indisponibilités récurrentes (déjà fusionnées et triées) d'un
+        professeur actif ; un changement compte comme une modification (``updated_at``).
+        Lève :class:`TeacherNotFoundError`, y compris pour un professeur archivé."""
         ...
 
     def restore(

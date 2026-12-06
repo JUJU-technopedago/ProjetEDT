@@ -30,6 +30,7 @@ from edt.domain.teachers import (
     sort_key,
     validate_teacher,
 )
+from edt.domain.unavailability import validate_unavailability
 
 __all__ = [
     "EstablishmentRuleError",
@@ -116,6 +117,19 @@ class TeacherService:
         """Lève :class:`TeacherNotFoundError` ou :class:`EstablishmentRuleError`."""
         fields = validate_teacher(*data)
         teacher = self._teachers.replace(establishment_id, teacher_id, fields, self._clock.now())
+        return self._one(establishment_id, teacher)
+
+    def replace_unavailability(
+        self, establishment_id: int, teacher_id: int, slots: object
+    ) -> NamedTeacher:
+        """Remplace toutes les indisponibilités récurrentes d'un professeur actif par
+        ``slots`` (``(jour, début, fin)``), validées, fusionnées et triées par le domaine.
+        Lève :class:`EstablishmentRuleError` ou :class:`TeacherNotFoundError` (professeur
+        inconnu, d'un autre établissement ou archivé)."""
+        merged = validate_unavailability(slots)
+        teacher = self._teachers.replace_unavailability(
+            establishment_id, teacher_id, merged, self._clock.now()
+        )
         return self._one(establishment_id, teacher)
 
     def set_archived(self, establishment_id: int, teacher_id: int, archived: bool) -> NamedTeacher:

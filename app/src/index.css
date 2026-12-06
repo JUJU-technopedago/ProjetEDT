@@ -43,7 +43,8 @@
   --row-selected: #f0fdfa;
   --row-selected-marker: #0f766e;
   --active-cell-ring: #0f766e;
-  --availability-cell-border: #737373;
+  --unavailability-cell: #525252;
+  --unavailability-cell-border: #737373;
 
   --family-display: 'Aptos Display', 'Aptos', 'Segoe UI', system-ui, sans-serif;
   --family-text: 'Aptos', 'Segoe UI', system-ui, sans-serif;
@@ -84,7 +85,8 @@
   --color-row-selected: var(--row-selected);
   --color-row-selected-marker: var(--row-selected-marker);
   --color-active-cell-ring: var(--active-cell-ring);
-  --color-availability-cell-border: var(--availability-cell-border);
+  --color-unavailability-cell: var(--unavailability-cell);
+  --color-unavailability-cell-border: var(--unavailability-cell-border);
 
   /* Rayons : sm 4, md 6, lg 8, full. */
   --radius-sm: 4px;

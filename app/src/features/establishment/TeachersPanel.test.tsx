@@ -16,6 +16,8 @@ type State = {
   archived: boolean
 }
 type Teacher = State & { id: number }
+type Slot = { weekday: number; start_minute: number; end_minute: number }
+type Schedule = { weekdays: number[]; start_minute: number; end_minute: number }
 type Call = { method: string; path: string; body: unknown }
 
 const TEACHERS = '/api/establishments/1/teachers'
@@ -39,23 +41,44 @@ const PAUL: State = {
 
 const fieldsOf = ({ archived: _archived, ...fields }: State) => fields
 const shortName = (t: Teacher) => `${t.first_name} ${t.last_name[0]}.`
-const withName = (t: Teacher) => ({ ...t, display_name: shortName(t) })
 
-/** Serveur simulé des professeurs de l'établissement 1. */
-function fakeTeachers(initial: State[] = []) {
+/** Serveur simulé des professeurs de l'établissement 1 (indisponibilités et horaires de cours compris). */
+function fakeTeachers(
+  initial: State[] = [],
+  { slots = {}, courseTypes = [] }: { slots?: Record<number, Slot[]>; courseTypes?: Schedule[] } = {},
+) {
   const state = {
     teachers: initial.map((s, index) => ({ ...s, id: index + 1 })) as Teacher[],
     nextId: initial.length + 1,
     calls: [] as Call[],
+    /** Indisponibilités récurrentes par professeur. */
+    slots: { ...slots },
     /** Refus imposé à la prochaine écriture, puis oublié. */
     next: null as null | { code: string; params: Record<string, unknown> },
   }
+  const withName = (t: Teacher) => ({
+    ...t,
+    display_name: shortName(t),
+    weekly_unavailability: state.slots[t.id] ?? [],
+  })
   const refuse = (code: string, params: Record<string, unknown> = {}) => json(422, { code, params, details: [] })
 
   vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
     const request = input as Request
     const url = new URL(request.url)
     const path = url.pathname
+    if (request.method === 'GET' && path === '/api/establishments/1/course-types') {
+      return json(
+        200,
+        courseTypes.map((schedule, index) => ({
+          id: index + 1,
+          name: `Cours ${index + 1}`,
+          session_weeks: 4,
+          planned_minutes: 600,
+          ...schedule,
+        })),
+      )
+    }
     if (request.method === 'GET' && path === TEACHERS) {
       const all = url.searchParams.get('include_archived') === 'true'
       const sorted = state.teachers
@@ -68,7 +91,7 @@ function fakeTeachers(initial: State[] = []) {
     const forced = state.next
     state.next = null
     if (forced) return refuse(forced.code, forced.params)
-    const match = /^\/api\/establishments\/1\/teachers(?:\/(\d+))?(?:\/(restore|archive|unarchive))?$/.exec(path)
+    const match = /^\/api\/establishments\/1\/teachers(?:\/(\d+))?(?:\/(restore|archive|unarchive|unavailability))?$/.exec(path)
     const id = match?.[1] ? Number(match[1]) : undefined
     const action = match?.[2]
     const current = state.teachers.find((teacher) => teacher.id === id)
@@ -76,6 +99,10 @@ function fakeTeachers(initial: State[] = []) {
       const created = { ...(body as Omit<State, 'archived'>), archived: false, id: state.nextId++ }
       state.teachers.push(created)
       return json(201, withName(created))
+    }
+    if (request.method === 'PUT' && current && !current.archived && action === 'unavailability') {
+      state.slots[current.id] = (body as { weekly_unavailability: Slot[] }).weekly_unavailability
+      return json(200, withName(current))
     }
     if (request.method === 'PUT' && current && !action) {
       const updated = { ...current, ...(body as Omit<State, 'archived'>) }
@@ -407,5 +434,221 @@ describe('onglet Professeurs', () => {
       }),
     )
     await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Niveaux, Sophie MARTIN #2' })).toBeNull())
+  })
+})
+
+describe('indisponibilités récurrentes', () => {
+  const ROW = 'Sophie MARTIN #1'
+  const openButton = (row = ROW) => screen.findByRole('button', { name: `Indisponibilités de ${row}` })
+  const sheet = () => screen.getByRole('dialog', { name: 'Indisponibilités de Sophie M.' })
+  const gridCell = (name: string) => within(sheet()).getByRole('gridcell', { name: new RegExp(`^${name}, `) })
+  const isOn = (name: string) => gridCell(name).getAttribute('aria-label')!.includes(', indisponible')
+
+  it('sans plage : « Toujours disponible » ; coché au clavier puis enregistré → résumé et Toast sans « Annuler »', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+
+    expect(await screen.findByText('Toujours disponible')).toBeTruthy()
+    await user.click(await openButton())
+    expect(sheet()).toBeTruthy()
+
+    // Une seule tabulation entre dans la grille, après les deux actions.
+    within(sheet()).getByRole('button', { name: 'Copier le lundi sur toute la semaine' }).focus()
+    await user.tab()
+    await user.tab()
+    expect(document.activeElement).toBe(gridCell('Lundi 7 h–7 h 30'))
+    // Mardi 9 h, puis sélection jusqu'à 11 h 30–12 h, et Espace.
+    await user.keyboard('{ArrowRight}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
+    await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{/Shift} ')
+    expect(isOn('Mardi 9 h–9 h 30')).toBe(true)
+    expect(isOn('Mardi 11 h 30–12 h')).toBe(true)
+    expect(isOn('Mardi 12 h–12 h 30')).toBe(false)
+
+    await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() =>
+      expect(server.calls).toEqual([
+        {
+          method: 'PUT',
+          path: `${TEACHERS}/1/unavailability`,
+          body: { weekly_unavailability: [{ weekday: 2, start_minute: 540, end_minute: 720 }] },
+        },
+      ]),
+    )
+    expect(await screen.findByText('Indisponible : mar. 9 h–12 h')).toBeTruthy()
+    const toastText = await screen.findByText('Sophie M. : indisponibilités enregistrées.')
+    expect(toastText).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('plus de deux plages : les deux premières, puis « + N »', async () => {
+    fakeTeachers([SOPHIE], {
+      slots: {
+        1: [
+          { weekday: 1, start_minute: 420, end_minute: 480 },
+          { weekday: 2, start_minute: 540, end_minute: 600 },
+          { weekday: 3, start_minute: 600, end_minute: 660 },
+          { weekday: 5, start_minute: 900, end_minute: 960 },
+        ],
+      },
+    })
+    renderPanel()
+
+    expect(await screen.findByText('Indisponible : lun. 7 h–8 h, mar. 9 h–10 h + 2')).toBeTruthy()
+  })
+
+  it('fermer avec des modifications : confirmation ; « Continuer la saisie » garde la grille', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+    await user.click(gridCell('Mercredi 8 h–8 h 30'))
+    expect(isOn('Mercredi 8 h–8 h 30')).toBe(true)
+
+    // Échap : confirmation.
+    await user.keyboard('{Escape}')
+    const alert = await screen.findByRole('alertdialog', { name: 'Fermer sans enregistrer ?' })
+    await user.click(within(alert).getByRole('button', { name: 'Continuer la saisie' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(isOn('Mercredi 8 h–8 h 30')).toBe(true)
+
+    // ✕ : confirmation, puis « Fermer sans enregistrer ».
+    await user.click(within(sheet()).getByRole('button', { name: 'Fermer' }))
+    const again = await screen.findByRole('alertdialog', { name: 'Fermer sans enregistrer ?' })
+    await user.click(within(again).getByRole('button', { name: 'Fermer sans enregistrer' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(server.calls).toEqual([])
+    expect(screen.getByText('Toujours disponible')).toBeTruthy()
+  })
+
+  it('enregistrement refusé : Toast du code, le panneau reste ouvert avec la saisie', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+    const save = within(sheet()).getByRole('button', { name: 'Enregistrer' })
+    // Sans modification, rien à enregistrer.
+    expect((save as HTMLButtonElement).disabled).toBe(true)
+    await user.click(gridCell('Mardi 9 h–9 h 30'))
+    server.next = { code: 'INDISPONIBILITE_INVALIDE', params: { field: 'weekday', index: 0, step_minutes: 30 } }
+
+    await user.click(save)
+
+    expect(
+      await screen.findByText(
+        'Indisponibilité invalide : du lundi au samedi, de 7 h à 22 h, par pas de 30 min, la fin après le début.',
+      ),
+    ).toBeTruthy()
+    expect(server.calls).toHaveLength(1)
+    expect(sheet()).toBeTruthy()
+    expect(isOn('Mardi 9 h–9 h 30')).toBe(true)
+    expect(screen.getByText('Toujours disponible')).toBeTruthy()
+  })
+
+  it('sélection Maj+flèches puis Tab hors de la grille : Échap ferme le panneau', async () => {
+    fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+    gridCell('Lundi 7 h–7 h 30').focus()
+
+    await user.keyboard('{Shift>}{ArrowDown}{ArrowRight}{/Shift}')
+    await user.tab()
+    expect(within(sheet()).queryAllByRole('gridcell', { selected: true })).toHaveLength(0)
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('fermer sans modification : aucune confirmation', async () => {
+    fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('Échap pendant un glisser : le geste est abandonné, le panneau reste ouvert', async () => {
+    fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: gridCell('Lundi 9 h–9 h 30') },
+      { target: gridCell('Mardi 10 h–10 h 30') },
+    ])
+    await user.keyboard('{Escape}')
+    await user.pointer({ keys: '[/MouseLeft]', target: gridCell('Mardi 10 h–10 h 30') })
+
+    expect(sheet()).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(isOn('Lundi 9 h–9 h 30')).toBe(false)
+  })
+
+  it('copier le lundi sur toute la semaine, puis tout effacer : seule la saisie change', async () => {
+    const server = fakeTeachers([SOPHIE], { slots: { 1: [{ weekday: 1, start_minute: 420, end_minute: 480 }] } })
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+
+    await user.click(within(sheet()).getByRole('button', { name: 'Copier le lundi sur toute la semaine' }))
+    expect(isOn('Samedi 7 h 30–8 h')).toBe(true)
+    expect(isOn('Mardi 7 h–7 h 30')).toBe(true)
+    expect(server.calls).toEqual([])
+
+    await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(server.calls).toHaveLength(1))
+    expect(server.calls[0].body).toEqual({
+      weekly_unavailability: [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_minute: 420, end_minute: 480 })),
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await user.click(await openButton())
+    await user.click(within(sheet()).getByRole('button', { name: 'Tout effacer' }))
+    expect(isOn('Lundi 7 h–7 h 30')).toBe(false)
+    await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(server.calls).toHaveLength(2))
+    expect(server.calls[1].body).toEqual({ weekly_unavailability: [] })
+    expect(await screen.findByText('Toujours disponible')).toBeTruthy()
+  })
+
+  it('horaires des types de cours hachurés en repère', async () => {
+    fakeTeachers([SOPHIE], { courseTypes: [{ weekdays: [2, 4], start_minute: 540, end_minute: 600 }] })
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+
+    await waitFor(() =>
+      expect(gridCell('Mardi 9 h–9 h 30').getAttribute('aria-label')).toBe(
+        'Mardi 9 h–9 h 30, disponible, horaire de cours',
+      ),
+    )
+    expect(gridCell('Jeudi 9 h 30–10 h').className).toContain('unavailability-cell-hatched')
+    expect(gridCell('Mardi 10 h–10 h 30').className).not.toContain('unavailability-cell-hatched')
+    expect(gridCell('Lundi 9 h–9 h 30').className).not.toContain('unavailability-cell-hatched')
+  })
+
+  it('archivés : résumé en lecture seule, sans bouton', async () => {
+    fakeTeachers([PAUL, { ...SOPHIE, archived: true }], {
+      slots: { 2: [{ weekday: 2, start_minute: 540, end_minute: 720 }] },
+    })
+    const user = userEvent.setup()
+    renderPanel()
+    await openButton('Paul DURAND #1')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Afficher les archivés' }))
+
+    expect(await screen.findByText('Indisponible : mar. 9 h–12 h')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Indisponibilités de Sophie/ })).toBeNull()
   })
 })

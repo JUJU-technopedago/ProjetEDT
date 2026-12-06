@@ -215,6 +215,7 @@ def test_creation(lyon: TestClient, database_path: Path) -> None:
         **SOPHIE,
         "archived": False,
         "display_name": "Sophie M.",
+        "weekly_unavailability": [],
     }
     assert _lignes(database_path) == [(1, 1, "Sophie", "MARTIN", "A1,B1", "B1", 1920, 0)]
     assert _onglet(lyon) == {
@@ -397,7 +398,13 @@ def test_modifier_remplace_les_champs(lyon: TestClient, database_path: Path) -> 
     response = lyon.put(f"{PROFS}/{sophie['id']}", json=modifie)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"id": 1, **modifie, "archived": False, "display_name": "Sophie P."}
+    assert response.json() == {
+        "id": 1,
+        **modifie,
+        "archived": False,
+        "display_name": "Sophie P.",
+        "weekly_unavailability": [],
+    }
     assert _lignes(database_path) == [(1, 1, "Sophie", "Petit", "C2", "C2", 1920, 0)]
 
 

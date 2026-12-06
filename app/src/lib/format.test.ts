@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { formatCountry, formatDate, formatDuration, formatMonth, formatTime, formatWeekday } from './format'
+import {
+  formatCountry,
+  formatDate,
+  formatDuration,
+  formatMonth,
+  formatTime,
+  formatTimeRange,
+  formatWeekday,
+} from './format'
 
 describe('formatDate', () => {
   it('date ISO → jour de la semaine, jour, mois', () => {
@@ -69,6 +77,13 @@ describe('formatDuration', () => {
   })
 })
 
+describe('formatTimeRange', () => {
+  it('plage horaire : « 9 h–12 h », « 9 h–9 h 30 »', () => {
+    expect(formatTimeRange(540, 720)).toBe('9 h–12 h')
+    expect(formatTimeRange(540, 570)).toBe('9 h–9 h 30')
+  })
+})
+
 describe('formatWeekday', () => {
   it('jour ISO → nom (« lundi ») ou initiale (« L »)', () => {
     expect([1, 2, 3, 4, 5, 6].map((day) => formatWeekday(day))).toEqual([
@@ -80,6 +95,12 @@ describe('formatWeekday', () => {
       'samedi',
     ])
     expect([1, 2, 3, 4, 5, 6].map((day) => formatWeekday(day, 'narrow')).join(' ')).toBe('L M M J V S')
+  })
+
+  it('style abrégé : « mar. »', () => {
+    expect([1, 2, 3, 4, 5, 6].map((day) => formatWeekday(day, 'short')).join(' ')).toBe(
+      'lun. mar. mer. jeu. ven. sam.',
+    )
   })
 
   it.each([0, 8])('refuse %j', (value) => {

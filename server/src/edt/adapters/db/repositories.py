@@ -1,6 +1,6 @@
 """Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository``,
 ``EstablishmentRepository``, ``RoomRepository``, ``CourseTypeRepository`` et
-``TeacherRepository``."""
+``TeacherRepository`` (indisponibilités récurrentes comprises)."""
 
 from __future__ import annotations
 
@@ -18,10 +18,12 @@ from edt.adapters.db.models import (
     EstablishmentRow,
     RoomRow,
     TeacherRow,
+    WeeklyUnavailabilityRow,
 )
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import EstablishmentSettings
 from edt.domain.teachers import TeacherFields, TeacherState
+from edt.domain.unavailability import UnavailabilitySlot
 from edt.domain.ports import (
     Account,
     AuthSession,
@@ -576,7 +578,9 @@ def _levels_of(text_value: str) -> tuple[str, ...]:
     return tuple(level for level in text_value.split(",") if level)
 
 
-def _teacher(row: TeacherRow) -> Teacher:
+def _teacher(
+    row: TeacherRow, slots: tuple[UnavailabilitySlot, ...] = ()
+) -> Teacher:
     return Teacher(
         id=row.id,
         first_name=row.first_name,
@@ -585,7 +589,31 @@ def _teacher(row: TeacherRow) -> Teacher:
         preferred_levels=_levels_of(row.preferred_levels),
         planned_minutes=row.planned_minutes,
         archived=row.archived_at is not None,
+        weekly_unavailability=slots,
     )
+
+
+def _slots_by_teacher(
+    s: Session, establishment_id: int, teacher_id: int | None = None
+) -> dict[int, tuple[UnavailabilitySlot, ...]]:
+    """Indisponibilités récurrentes de l'établissement (ou d'un professeur), triées par
+    jour puis début, en une seule requête."""
+    query = select(WeeklyUnavailabilityRow).where(
+        WeeklyUnavailabilityRow.establishment_id == establishment_id
+    )
+    if teacher_id is not None:
+        query = query.where(WeeklyUnavailabilityRow.teacher_id == teacher_id)
+    query = query.order_by(
+        WeeklyUnavailabilityRow.teacher_id,
+        WeeklyUnavailabilityRow.weekday,
+        WeeklyUnavailabilityRow.start_minute,
+    )
+    grouped: dict[int, list[UnavailabilitySlot]] = {}
+    for row in s.scalars(query):
+        grouped.setdefault(row.teacher_id, []).append(
+            UnavailabilitySlot(row.weekday, row.start_minute, row.end_minute)
+        )
+    return {teacher_id: tuple(slots) for teacher_id, slots in grouped.items()}
 
 
 def _write_teacher(row: TeacherRow, fields: TeacherFields) -> None:
@@ -611,7 +639,8 @@ class SqlTeacherRepository:
             rows = s.scalars(
                 select(TeacherRow).where(TeacherRow.establishment_id == establishment_id)
             ).all()
-            return [_teacher(row) for row in rows]
+            slots = _slots_by_teacher(s, establishment_id)
+            return [_teacher(row, slots.get(row.id, ())) for row in rows]
 
     def count_active(self, establishment_id: int) -> int:
         with self._sf() as s:
@@ -682,6 +711,40 @@ class SqlTeacherRepository:
             row.updated_at = now
             s.flush()
             return _teacher(row)
+
+    def replace_unavailability(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        slots: tuple[UnavailabilitySlot, ...],
+        now: datetime,
+    ) -> Teacher:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            row = self._own(s, establishment_id, teacher_id)
+            if row.archived_at is not None:
+                raise TeacherNotFoundError(teacher_id)
+            current = _slots_by_teacher(s, establishment_id, teacher_id).get(teacher_id, ())
+            if current != slots:
+                s.execute(
+                    delete(WeeklyUnavailabilityRow).where(
+                        WeeklyUnavailabilityRow.establishment_id == establishment_id,
+                        WeeklyUnavailabilityRow.teacher_id == teacher_id,
+                    )
+                )
+                s.add_all(
+                    WeeklyUnavailabilityRow(
+                        establishment_id=establishment_id,
+                        teacher_id=teacher_id,
+                        weekday=slot.weekday,
+                        start_minute=slot.start_minute,
+                        end_minute=slot.end_minute,
+                    )
+                    for slot in slots
+                )
+                row.updated_at = now
+            s.flush()
+            return _teacher(row, slots)
 
     def restore(
         self,
