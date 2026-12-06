@@ -565,6 +565,47 @@ afin de ne jamais planifier une séance un jour de fermeture.
 **Alors** un bandeau Attention affiche « Source indisponible (dernière consultation : …). La saisie manuelle reste possible. », et la saisie manuelle reste active
 **Et** les adaptateurs sont testés avec des réponses enregistrées, sans appel réseau en CI
 
+### Story 2.8 : Charger les jours fériés d'une région
+
+En tant que Responsable planning,
+je veux choisir la région de mon établissement (Land, communauté autonome, État, province…),
+afin que les jours fériés régionaux se chargent avec les jours nationaux.
+
+**Acceptance Criteria:**
+
+**Étant donné** l'onglet Réglages et un pays qui a des régions
+**Quand** je choisis une région ISO 3166-2 (DE-BY, ES-CT, US-CA, CA-QC, AU-NSW…)
+**Alors** elle est enregistrée ; la zone française devient un cas de ce réglage
+
+**Étant donné** une région réglée
+**Quand** l'année est chargée
+**Alors** python-holidays ajoute les jours fériés de la région aux jours nationaux
+**Et** un changement de région charge une nouvelle liste en gardant les corrections manuelles
+
+*Ajoutée le 2026-12-06 (décision de Julien, story 2.6) ; les fêtes municipales restent manuelles.*
+
+### Story 2.9 : Régler le pas de saisie des horaires (30 min ou 1 h)
+
+En tant que Responsable planning,
+je veux choisir si les horaires se saisissent par tranches de 30 minutes ou d'une heure,
+afin que la grille des indisponibilités et les absences suivent le rythme de mon établissement.
+
+**Acceptance Criteria:**
+
+**Étant donné** l'onglet Réglages
+**Quand** je règle « Pas de saisie des horaires »
+**Alors** je choisis 30 min ou 1 h (30 min par défaut) pour tout l'établissement (`time_step_minutes`) ; une autre valeur est refusée (`PAS_HORAIRE_INVALIDE`)
+
+**Étant donné** le pas réglé à 1 h
+**Quand** j'ouvre la grille des indisponibilités ou saisis les heures d'une absence (2.7)
+**Alors** elles suivent ce pas (15 lignes de 7 h à 22 h) et le serveur refuse une valeur non alignée
+
+**Étant donné** des plages enregistrées sur une demi-heure
+**Quand** je passe à 1 h
+**Alors** le changement est refusé (`PAS_HORAIRE_INCOMPATIBLE`, nombre de professeurs concernés) ; rien n'est arrondi en silence
+
+*Ajoutée le 2026-12-06 (décision de Julien, story 2.5) ; à faire avant la 2.7.*
+
 ### Story 2.7 : Saisir les congés et les absences d'un professeur
 
 En tant que Responsable planning,
@@ -599,6 +640,25 @@ afin que l'outil ne lui attribue aucune séance à ces moments-là, quel que soi
 **Étant donné** une absence
 **Quand** je clique sur sa puce
 **Alors** je peux la modifier ou la supprimer ; la suppression demande confirmation (`AlertDialog`) et un Toast « Annuler » permet la restauration exacte
+
+
+### Story 2.10 : Gérer les jours travaillés exceptionnels
+
+En tant que Responsable planning,
+je veux connaître les samedis ou dimanches déclarés travaillés par l'État (en Chine notamment),
+afin que le planning en tienne compte.
+
+**Acceptance Criteria:**
+
+**Étant donné** un pays qui déplace des jours ouvrés (Chine, 调休)
+**Quand** l'année est chargée
+**Alors** l'onglet Jours fériés montre aussi les jours travaillés exceptionnels, avec leur origine, corrigeables à la main comme les fériés
+
+**Étant donné** la génération (epic 4)
+**Quand** un jour travaillé exceptionnel tombe un jour sans cours habituel
+**Alors** la règle retenue dans la spec est appliquée
+
+*Ajoutée le 2026-12-06 (décision de Julien, story 2.6) ; à faire avant l'epic 4.*
 
 ## Epic 3 : Préparer un mois
 
@@ -780,6 +840,25 @@ afin que mes groupes reçoivent leurs heures malgré le jour férié.
 **Étant donné** des heures manquantes
 **Quand** elles existent
 **Alors** elles apparaissent comme un avertissement `{code, params}` non bloquant sur la ligne et dans l'état de l'onglet (AD-11)
+
+
+### Story 3.7 : Décaler un férié au dernier moment dans un mois créé
+
+En tant que Responsable planning,
+je veux corriger la date d'un férié dans un mois déjà créé ou généré (Aïd confirmé la veille),
+afin que le planning suive la date réelle sans tout refaire.
+
+**Acceptance Criteria:**
+
+**Étant donné** un mois créé dont un férié « à confirmer » change de date
+**Quand** je le décale ou le confirme dans « Fériés et rattrapages »
+**Alors** le mois est mis à jour sans changer l'établissement ; une correction faite ensuite dans l'établissement est signalée dans le mois, avec « Reprendre la date de l'établissement »
+
+**Étant donné** un mois généré
+**Quand** le férié change de date
+**Alors** les séances du nouveau jour sont signalées et leur déplacement ou leur rattrapage est proposé (epic 7) ; celles de l'ancien jour redeviennent possibles
+
+*Ajoutée le 2026-12-06 (besoin soulevé par Julien : date de l'Aïd connue quelques jours avant).*
 
 ## Epic 4 : Générer un planning conforme
 
