@@ -642,6 +642,28 @@ afin que l'outil ne lui attribue aucune séance à ces moments-là, quel que soi
 **Alors** je peux la modifier ou la supprimer ; la suppression demande confirmation (`AlertDialog`) et un Toast « Annuler » permet la restauration exacte
 
 
+### Story 2.11 : Choisir le format de saisie des dates
+
+En tant que Responsable planning,
+je veux choisir si je saisis les dates en JJ/MM/AAAA ou en AAAA/MM/JJ,
+afin de taper les dates comme on le fait dans mon pays.
+
+**Acceptance Criteria:**
+
+**Étant donné** l'onglet Réglages
+**Quand** je règle « Format de saisie des dates »
+**Alors** je choisis JJ/MM/AAAA ou AAAA/MM/JJ (JJ/MM/AAAA par défaut) pour tout l'établissement (`date_input_format`) ; une autre valeur est refusée (`FORMAT_DATE_INVALIDE`)
+
+**Étant donné** le format AAAA/MM/JJ
+**Quand** je saisis une date (absence, jour férié ajouté ou corrigé)
+**Alors** le champ attend ce format (« 2027/03/10 ») et une date mal formée est signalée sous le champ avant tout envoi ; le serveur continue de recevoir des dates ISO
+
+**Étant donné** une date affichée hors d'un champ (puces, listes)
+**Quand** je regarde la page
+**Alors** elle garde sa forme lisible (« mer. 10 mars ») : seul le champ de saisie suit le réglage
+
+*Ajoutée le 2026-12-07 (décision de Julien, pendant la story 2.7) ; à faire juste après la 2.7. Le champ natif `<input type="date">` suit la langue du navigateur et ne peut pas imposer un format : il faut un champ de saisie dédié, partagé par le formulaire d'absence (2.7) et les jours fériés (2.6).*
+
 ### Story 2.10 : Gérer les jours travaillés exceptionnels
 
 En tant que Responsable planning,
