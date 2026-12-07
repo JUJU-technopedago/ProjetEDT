@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 19:03
-last_updated: 12-07-2026 23:15
+last_updated: 12-07-2026 23:25
 project: emploi du temps
 project_key: NOKEY
 tracking_system: file-system
@@ -53,7 +53,7 @@ development_status:
   2-6-charger-et-corriger-les-jours-fériés: done
   2-8-charger-les-jours-fériés-d-une-région: done
   2-9-régler-le-pas-de-saisie-des-horaires: done
-  2-7-saisir-les-congés-et-les-absences-d-un-professeur: review
+  2-7-saisir-les-congés-et-les-absences-d-un-professeur: done
   2-11-choisir-le-format-de-saisie-des-dates: backlog
   2-10-gérer-les-jours-travaillés-exceptionnels: backlog
   epic-2-retrospective: optional
