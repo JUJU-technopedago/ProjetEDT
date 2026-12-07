@@ -4,7 +4,7 @@
 
 ## Goal
 
-Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de la page Établissement (Réglages · Types de cours · Salles · Professeurs · Jours fériés), le cadre stable de son établissement : réglages (nom, pays, région, logo, seuil, pas de saisie), types de cours et horaires fixes, salles, professeurs (niveaux, volume, indisponibilités récurrentes, absences datées) et jours fériés chargés depuis une source officielle puis corrigés. Ce sont les « valeurs habituelles » que chaque mois recopiera à sa création ; sans elles, aucun mois ne peut être préparé ni généré.
+Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de la page Établissement (Réglages · Types de cours · Salles · Professeurs · Jours fériés), le cadre stable de son établissement : réglages (nom, pays, région, logo, seuil, pas de saisie des horaires, format de saisie des dates), types de cours et horaires fixes, salles, professeurs (niveaux, volume, indisponibilités récurrentes, absences datées) et jours fériés chargés depuis une source officielle puis corrigés. Ce sont les « valeurs habituelles » que chaque mois recopiera à sa création ; sans elles, aucun mois ne peut être préparé ni généré.
 
 ## Stories
 
@@ -17,6 +17,7 @@ Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de l
 - Story 2.8 : Charger les jours fériés d'une région
 - Story 2.9 : Régler le pas de saisie des horaires (30 min ou 1 h)
 - Story 2.7 : Saisir les congés et les absences d'un professeur
+- Story 2.11 : Choisir le format de saisie des dates
 - Story 2.10 : Gérer les jours travaillés exceptionnels
 
 ## Requirements & Constraints
@@ -28,6 +29,7 @@ Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de l
 - **Indisponibilités récurrentes :** un professeur est disponible par défaut ; on dessine seulement ce qu'il ne peut jamais faire (lundi–samedi, 7 h–22 h).
 - **Absences :** à n'importe quelles dates, y compris à cheval sur plusieurs mois ; un jour (journée entière par défaut ou plage horaire) ou une période (journées entières par défaut, heure de départ/retour possibles aux bornes). Aucun motif, aucun type : rien ne distingue un congé d'une indisponibilité ponctuelle. Fin qui ne suit pas le début → `ABSENCE_INVALIDE`.
 - **Pas de saisie :** 30 min ou 1 h (30 par défaut) pour tout l'établissement ; valeur non alignée refusée ; passer à 1 h quand des plages à la demi-heure existent est refusé (`PAS_HORAIRE_INCOMPATIBLE`), jamais d'arrondi silencieux.
+- **Format de saisie des dates :** JJ/MM/AAAA ou AAAA/MM/JJ (JJ/MM/AAAA par défaut) pour tout l'établissement ; autre valeur refusée (`FORMAT_DATE_INVALIDE`). Seuls les champs de saisie (absences, fériés ajoutés ou corrigés) suivent ce réglage ; une date mal formée est signalée sous le champ avant tout envoi ; le serveur reçoit toujours des dates ISO ; les dates affichées hors champ gardent leur forme lisible (« mer. 10 mars »).
 - **Jours fériés :** chargés depuis une source fiable, source et date de consultation affichées ; ajout, suppression, correction possibles, les corrections priment ; source injoignable → bandeau Attention, saisie manuelle toujours possible. Régions ISO 3166-2 en plus des jours nationaux ; fêtes municipales manuelles. Jours travaillés exceptionnels (Chine) affichés et corrigeables comme les fériés.
 - **RGPD :** seulement les noms des professeurs et leurs absences datées ; journaux sans nom de professeur.
 - Interface en français, navigateur de bureau ≥ 1280 px.
@@ -37,12 +39,13 @@ Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de l
 - **Hexagonal :** règles dans `domain/` (bibliothèque standard seule), cas d'usage dans `application`, base dans `adapters/db`, sources de fériés dans `adapters/holidays`, routes dans `web/` ; la SPA (`features/establishment`) ne fait qu'afficher et saisir. Types SPA générés depuis l'OpenAPI.
 - **Isolation (AD-19) :** toute table métier porte `establishment_id` non nul (y compris `holiday_load`, `holiday_override`) ; routes sous `/api/establishments/{id}/…`, `404 ETABLISSEMENT_INTROUVABLE` hors appartenance ; dépôts toujours filtrés ; un test d'isolation par ressource.
 - **Temps (AD-10) :** heure locale sans fuseau, dates ISO, heures et durées en minutes entières (`540` = 9 h), jours ISO (1 = lundi). Absence = intervalle semi-ouvert `[start_date start_minute, end_date end_minute)`, journée entière `0 → 1440`.
-- **Tables (glossaire) :** `establishment` (`overtime_threshold_pct`, pays, zone/région, logo, `time_step_minutes`), `room`, `course_type`, `teacher` (`allowed_levels`, `preferred_levels`, `planned_minutes`, archivage), `weekly_unavailability`, `absence` (rattachée au professeur, jamais au mois), `holiday_load`, `holiday_override`.
+- **Tables (glossaire) :** `establishment` (`overtime_threshold_pct`, pays, zone/région, logo, `time_step_minutes`, `date_input_format`), `room`, `course_type`, `teacher` (`allowed_levels`, `preferred_levels`, `planned_minutes`, archivage), `weekly_unavailability`, `absence` (rattachée au professeur, jamais au mois), `holiday_load`, `holiday_override`.
 - **Fériés (AD-12) :** un adaptateur `HolidaySource` par source — France : `calendrier.api.gouv.fr/jours-feries/<zone>` ; Japon : CSV du Cabinet Office (Shift_JIS) ; ailleurs et en repli : python-holidays embarqué en version figée (dates lunaires/islamiques estimées « à confirmer »). Chargement une fois par (établissement, pays, année) ; corrections stockées à part, indexées par date, toujours prioritaires ; une seule fonction `effective(année)` ; « Recharger » garde les corrections. Adaptateurs testés sur réponses enregistrées, aucun réseau en CI ni pendant la génération.
 - **Persistance (AD-14) :** SQLite, migrations Alembic uniquement ; logo PNG/SVG ≤ 1 Mo stocké en base, SVG converti en PNG.
 - **Codes (AD-9) :** le serveur renvoie `{code, params}` (registre `domain/codes.py`), textes dans `i18n/fr.json` ; erreurs `{code, params, details}` en 422 pour une règle métier.
 - **Valeurs habituelles (AD-18) :** modifier l'établissement ne touche jamais un mois existant ; les mois copient professeurs, indisponibilités, seuil, fériés effectifs et horaires à leur création. Exception : les absences ne sont pas copiées, le mois lit celles qui recoupent ses dates.
 - **SPA (AD-17) :** données serveur via TanStack Query seulement ; onglet ouvert dans l'URL ; « Annuler » = restauration serveur de l'état précédent exact.
+- **Champ de date :** `<input type="date">` natif exclu (il suit la langue du navigateur et ne peut imposer un format) ; un composant de saisie de date dédié, partagé par le formulaire d'absence et l'onglet Jours fériés, applique le format réglé et convertit en ISO.
 
 ## UX & Interaction Patterns
 
@@ -58,6 +61,6 @@ Le Responsable planning décrit une fois pour toutes, dans les cinq onglets de l
 ## Cross-Story Dependencies
 
 - Repose sur l'epic 1 : établissement actif dans l'URL (`/e/{id}/…`), coquille, catalogue, contrat d'API généré.
-- 2.5 et 2.7 dépendent de 2.4 ; **2.9 doit être faite avant 2.7** (les heures d'absence et la grille suivent le pas) ; 2.8 et 2.10 prolongent 2.6 ; **2.10 doit être faite avant l'epic 4** (la règle de génération d'un jour travaillé exceptionnel est fixée dans sa spec).
-- Epic 3 consomme ces valeurs habituelles : la création d'un mois copie professeurs, indisponibilités, seuil, fériés effectifs et horaires, et est refusée si l'année de fériés n'est pas chargée (`JOURS_FERIES_NON_CHARGES`) ; la story 3.4 réutilise le formulaire d'absence de 2.7.
+- 2.5 et 2.7 dépendent de 2.4 ; **2.9 doit être faite avant 2.7** (les heures d'absence et la grille suivent le pas) ; **2.11 se fait juste après 2.7 et avant 2.10** : elle remplace les champs de date de 2.7 et de 2.6 par le champ dédié ; 2.8 et 2.10 prolongent 2.6 ; **2.10 doit être faite avant l'epic 4** (la règle de génération d'un jour travaillé exceptionnel est fixée dans sa spec).
+- Epic 3 consomme ces valeurs habituelles : la création d'un mois copie professeurs, indisponibilités, seuil, fériés effectifs et horaires, et est refusée si l'année de fériés n'est pas chargée (`JOURS_FERIES_NON_CHARGES`) ; la story 3.4 réutilise le formulaire d'absence de 2.7 (avec le champ de date de 2.11).
 - Story 4.5 ajoute l'avertissement de suppression d'une salle utilisée ; une absence saisie ici sur un mois déjà généré déclenche le remplacement (epic 7).
