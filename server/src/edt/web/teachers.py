@@ -10,6 +10,7 @@ création (``restore`` avec ``previous`` nul) retire la ligne.
 
 Indisponibilités récurrentes (story 2.5) : ``PUT /{teacher_id}/unavailability`` remplace
 toutes les plages d'un professeur actif ; chaque réponse porte ``weekly_unavailability``.
+Absences datées (story 2.7) : chaque réponse porte ``next_absence`` et ``absence_count``.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from edt.application.teachers import (
 )
 from edt.domain.codes import Code
 from edt.domain.ports import Establishment
+from edt.web.absences import AbsenceResponse, absence_response
 from edt.web.errors import ApiError, ErrorResponse
 from edt.web.establishments import require_establishment
 
@@ -82,6 +84,10 @@ class TeacherResponse(BaseModel):
     archived: bool
     display_name: str
     weekly_unavailability: list[UnavailabilitySlotResponse]
+    # Résumé des absences datées (story 2.7) : la prochaine (en cours ou à venir, ``null``
+    # sans), et leur nombre total, passées comprises.
+    next_absence: AbsenceResponse | None
+    absence_count: int
 
 
 class TeacherRequest(BaseModel):
@@ -173,6 +179,8 @@ def _response(named: NamedTeacher) -> TeacherResponse:
             )
             for slot in teacher.weekly_unavailability
         ],
+        next_absence=None if named.next_absence is None else absence_response(named.next_absence),
+        absence_count=named.absence_count,
     )
 
 

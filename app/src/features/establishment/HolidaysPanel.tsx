@@ -26,19 +26,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyState } from '@/features/shell/EmptyState'
 import { t } from '@/i18n'
 import { formatDate, formatDayMonthYear, formatShortDate } from '@/lib/format'
-import { codeText, useSettings } from './establishment-api'
+import { type FieldError, codeText, fieldError, useSettings } from './establishment-api'
 import { type DeletedHoliday, type Holiday, type HolidayYear, useHolidayMutations, useHolidays } from './holidays-api'
 import { toastRefusal } from './teachers-api'
-
-/** Refus du serveur (422 règle, 409 conflit) rattaché à un champ : texte du code. */
-type FieldError = { field: string; text: string }
-
-function fieldError(error: unknown): FieldError | null {
-  if (!(error instanceof ApiRequestError) || (error.status !== 422 && error.status !== 409)) return null
-  if (!isApiError(error.body)) return null
-  const field = typeof error.body.params.field === 'string' ? error.body.params.field : ''
-  return { field, text: codeText(error.body.code, error.body.params) }
-}
 
 /** Année en cours, la précédente et les deux suivantes. */
 function yearChoices(current: number): number[] {

@@ -8,6 +8,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Protocol
 
+from edt.domain.absence import Absence
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import DEFAULT_TIME_STEP_MINUTES, EstablishmentSettings
 from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
@@ -344,7 +345,8 @@ class TeacherRepository(Protocol):
         last_name: str,
         now: datetime,
     ) -> Teacher:
-        """Remplace le nom d'un professeur archivé (niveaux et volume gardés) ; lève
+        """Remplace le nom d'un professeur archivé (niveaux et volume gardés) et supprime
+        toutes ses absences datées dans la même transaction (RGPD, story 2.7) ; lève
         :class:`TeacherNotFoundError` ou :class:`TeacherActiveError`."""
         ...
 
@@ -374,6 +376,85 @@ class TeacherRepository(Protocol):
 
         Lève :class:`TeacherNotFoundError` si l'id n'est pas un professeur de
         l'établissement, :class:`RestoreConflictError` sinon en cas de refus.
+        """
+        ...
+
+
+# --- Absences datées (story 2.7) ----------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class TeacherAbsence:
+    """Absence enregistrée d'un professeur ; ``id`` n'est jamais réattribué."""
+
+    id: int
+    teacher_id: int
+    absence: Absence
+
+
+class AbsenceNotFoundError(Exception):
+    """Absence inconnue, d'un autre professeur ou d'un autre établissement (même refus)."""
+
+
+class AbsenceOverlapError(Exception):
+    """Une autre absence du professeur (``existing``) recouvre celle à écrire."""
+
+    def __init__(self, existing: TeacherAbsence) -> None:
+        super().__init__(existing.id)
+        self.existing = existing
+
+
+class AbsenceRepository(Protocol):
+    """Chaque méthode ne voit que les absences de ``establishment_id``. Le professeur
+    (``teacher_id``) appartient à l'établissement : sinon :class:`TeacherNotFoundError`."""
+
+    def list(self, establishment_id: int, teacher_id: int) -> list[TeacherAbsence]:
+        """Absences du professeur, dans l'ordre chronologique."""
+        ...
+
+    def list_for_establishment(self, establishment_id: int) -> list[TeacherAbsence]:
+        """Absences de tous les professeurs (archivés compris), en une requête."""
+        ...
+
+    def get(self, establishment_id: int, teacher_id: int, absence_id: int) -> TeacherAbsence:
+        """Lève :class:`TeacherNotFoundError` ou :class:`AbsenceNotFoundError`."""
+        ...
+
+    def create(
+        self, establishment_id: int, teacher_id: int, absence: Absence
+    ) -> TeacherAbsence:
+        """Contrôle de chevauchement sous le verrou d'écriture ; lève
+        :class:`TeacherNotFoundError` ou :class:`AbsenceOverlapError`."""
+        ...
+
+    def update(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        absence_id: int,
+        absence: Absence,
+    ) -> TeacherAbsence:
+        """Contrôle de chevauchement sous le verrou d'écriture (l'absence modifiée exclue) ;
+        lève :class:`TeacherNotFoundError`, :class:`AbsenceNotFoundError` ou
+        :class:`AbsenceOverlapError`."""
+        ...
+
+    def delete(self, establishment_id: int, teacher_id: int, absence_id: int) -> TeacherAbsence:
+        """Renvoie l'absence supprimée ; lève :class:`TeacherNotFoundError` ou
+        :class:`AbsenceNotFoundError`."""
+        ...
+
+    def restore(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        absence_id: int,
+        absence: Absence,
+    ) -> None:
+        """« Annuler » une suppression, en une transaction : recrée ``absence`` avec le même
+        id. Lève :class:`TeacherNotFoundError`, :class:`AbsenceNotFoundError` (id jamais
+        attribué, ou d'un autre professeur), :class:`RestoreConflictError` si l'absence
+        existe de nouveau ou si une autre absence du professeur occupe désormais sa place.
         """
         ...
 

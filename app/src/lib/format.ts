@@ -101,6 +101,48 @@ export function formatTimeRange(start: number, end: number): string {
   return `${formatTime(start)}–${formatTime(end)}`
 }
 
+const dayMonthFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', timeZone: 'UTC' })
+const dayMonthYearShortFormat = new Intl.DateTimeFormat(LOCALE, {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+const DAY_MINUTES = 24 * 60
+
+/** Absence `[start_date start_minute, end_date end_minute)` (AD-10, journée entière `0 → 1440`). */
+export type AbsencePeriod = { start_date: string; start_minute: number; end_date: string; end_minute: number }
+
+/**
+ * Puce d'une absence (story 2.7) :
+ * « mer. 10 mars · journée », « mer. 10 mars · 9 h–12 h » (un jour) ;
+ * « 3–14 mars », « 25 mars – 5 avril », « 3 mars 13 h – 14 mars » (une période ; l'année
+ * n'apparaît que si la période change d'année).
+ */
+export function formatAbsence({ start_date, start_minute, end_date, end_minute }: AbsencePeriod): string {
+  if (start_date === end_date) {
+    const wholeDay = start_minute === 0 && end_minute === DAY_MINUTES
+    const when = wholeDay ? t('app.format.wholeDay') : formatTimeRange(start_minute, end_minute)
+    return `${formatShortDate(start_date)} · ${when}`
+  }
+  const start = parseIsoDate(start_date)
+  const end = parseIsoDate(end_date)
+  const sameYear = start.getUTCFullYear() === end.getUTCFullYear()
+  const format = sameYear ? dayMonthFormat : dayMonthYearShortFormat
+  const startHour = start_minute === 0 ? '' : ` ${formatTime(start_minute)}`
+  const endHour = end_minute === DAY_MINUTES ? '' : ` ${formatTime(end_minute)}`
+  if (!startHour && !endHour && sameYear && start.getUTCMonth() === end.getUTCMonth()) {
+    return `${start.getUTCDate()}–${format.format(end)}`
+  }
+  return `${format.format(start)}${startHour} – ${format.format(end)}${endHour}`
+}
+
+/** Date du jour du navigateur, au format ISO `AAAA-MM-JJ` (heure locale). */
+export function todayIso(now: Date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
 const durationHourFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
 
 /** Durée en minutes → « 60 h », « 55 h 30 », « 45 min » (volumes horaires). */

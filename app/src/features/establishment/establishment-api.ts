@@ -169,3 +169,13 @@ export function codeText(code: string, params: Record<string, unknown> = {}): st
   }
   return t(`codes.${code}`, values)
 }
+
+/** Refus du serveur (422 règle, 409 conflit) rattaché à un champ : texte du code. */
+export type FieldError = { field: string; text: string }
+
+export function fieldError(error: unknown): FieldError | null {
+  if (!(error instanceof ApiRequestError) || (error.status !== 422 && error.status !== 409)) return null
+  if (!isApiError(error.body)) return null
+  const field = typeof error.body.params.field === 'string' ? error.body.params.field : ''
+  return { field, text: codeText(error.body.code, error.body.params) }
+}

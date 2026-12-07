@@ -23,6 +23,7 @@ from edt.adapters.db.engine import (
     upgrade_database,
 )
 from edt.adapters.db.repositories import (
+    SqlAbsenceRepository,
     SqlAccountRepository,
     SqlCourseTypeRepository,
     SqlEstablishmentRepository,
@@ -34,6 +35,7 @@ from edt.adapters.db.repositories import (
 from edt.adapters.holidays.registry import build_sources, regions, supported_countries
 from edt.adapters.images.logo import LogoImageConverter
 from edt.adapters.security.argon2 import Argon2idPasswordHasher
+from edt.application.absences import AbsenceService
 from edt.application.auth import AuthService, SystemClock
 from edt.application.course_types import CourseTypeService
 from edt.application.establishments import EstablishmentService
@@ -44,6 +46,7 @@ from edt.config import Settings, get_settings
 from edt.domain.codes import Code
 from edt.logging_config import configure_logging
 from edt.web import (
+    absences,
     auth,
     course_types,
     establishment_settings,
@@ -93,6 +96,7 @@ router.include_router(establishment_settings.countries_router)
 router.include_router(rooms.router)
 router.include_router(course_types.router)
 router.include_router(teachers.router)
+router.include_router(absences.router)
 router.include_router(holidays.router)
 
 
@@ -150,6 +154,7 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
         teacher_repository = SqlTeacherRepository(session_factory)
         establishment_repository = SqlEstablishmentRepository(session_factory)
         holiday_repository = SqlHolidayRepository(session_factory)
+        absence_repository = SqlAbsenceRepository(session_factory)
         holiday_sources = build_sources(holiday_transport)
         application.state.auth_service = AuthService(
             accounts=accounts,
@@ -167,6 +172,7 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
             course_types=course_type_repository,
             teachers=teacher_repository,
             holidays=holiday_repository,
+            absences=absence_repository,
             countries=supported_countries(),
             regions=regions(),
         )
@@ -175,7 +181,13 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
             course_types=course_type_repository, clock=clock
         )
         application.state.teacher_service = TeacherService(
-            teachers=teacher_repository, clock=clock, establishments=establishment_repository
+            teachers=teacher_repository,
+            clock=clock,
+            establishments=establishment_repository,
+            absences=absence_repository,
+        )
+        application.state.absence_service = AbsenceService(
+            absences=absence_repository, establishments=establishment_repository
         )
         application.state.holiday_service = HolidayService(
             holidays=holiday_repository,

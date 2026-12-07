@@ -62,3 +62,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-6-charger-et-corriger-les-jours-feries.md`
   summary: Férié décalé au dernier moment (Aïd confirmé la veille) dans un mois déjà créé ou généré : corriger dans « Fériés et rattrapages » et proposer le déplacement des séances touchées.
   evidence: Un mois copie les fériés à sa création et l'établissement ne le modifie jamais (AD-12, autonomie des mois) ; besoin soulevé par Julien le 2026-12-06 ; relève des epics 3 et 7.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-7-saisir-les-conges-et-les-absences-d-un-professeur.md`
+  summary: Vérifier dans un vrai navigateur que le Toast « Annuler » reste cliquable au-dessus d'un `Sheet` modal (règle `[data-sonner-toaster] { pointer-events: auto }` de `index.css`).
+  evidence: Le test jsdom passe avec `pointerEventsCheck: 0`, car jsdom ne lit pas `index.css` ; aucun banc e2e ou navigateur n'existe encore dans le dépôt.

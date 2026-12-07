@@ -85,6 +85,11 @@ class Code(StrEnum):
     # Passage à 1 h refusé : ``params.count`` professeurs ont une plage à la demi-heure.
     PAS_HORAIRE_INCOMPATIBLE = "PAS_HORAIRE_INCOMPATIBLE"
 
+    # Story 2.7 : absences datées d'un professeur (``params.field``, ``params.step_minutes``).
+    ABSENCE_INVALIDE = "ABSENCE_INVALIDE"
+    # Deux absences d'un même professeur se recouvrent : ``params`` décrit l'absence existante.
+    ABSENCE_CHEVAUCHEMENT = "ABSENCE_CHEVAUCHEMENT"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

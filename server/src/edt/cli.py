@@ -30,6 +30,7 @@ from edt.adapters.db.engine import (
     upgrade_database,
 )
 from edt.adapters.db.repositories import (
+    SqlAbsenceRepository,
     SqlAccountRepository,
     SqlCourseTypeRepository,
     SqlEstablishmentRepository,
@@ -173,6 +174,7 @@ def _establishment_service() -> Iterator[EstablishmentService]:
             course_types=SqlCourseTypeRepository(session_factory),
             teachers=SqlTeacherRepository(session_factory),
             holidays=SqlHolidayRepository(session_factory),
+            absences=SqlAbsenceRepository(session_factory),
             countries=supported_countries(),
             regions=regions(),
         )
@@ -285,6 +287,7 @@ def _teacher_service() -> Iterator[TeacherService]:
             teachers=SqlTeacherRepository(session_factory),
             clock=SystemClock(),
             establishments=SqlEstablishmentRepository(session_factory),
+            absences=SqlAbsenceRepository(session_factory),
         )
     finally:
         engine.dispose()

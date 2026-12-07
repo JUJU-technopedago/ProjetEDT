@@ -216,6 +216,8 @@ def test_creation(lyon: TestClient, database_path: Path) -> None:
         "archived": False,
         "display_name": "Sophie M.",
         "weekly_unavailability": [],
+        "next_absence": None,
+        "absence_count": 0,
     }
     assert _lignes(database_path) == [(1, 1, "Sophie", "MARTIN", "A1,B1", "B1", 1920, 0)]
     assert _onglet(lyon) == {
@@ -404,6 +406,8 @@ def test_modifier_remplace_les_champs(lyon: TestClient, database_path: Path) -> 
         "archived": False,
         "display_name": "Sophie P.",
         "weekly_unavailability": [],
+        "next_absence": None,
+        "absence_count": 0,
     }
     assert _lignes(database_path) == [(1, 1, "Sophie", "Petit", "C2", "C2", 1920, 0)]
 

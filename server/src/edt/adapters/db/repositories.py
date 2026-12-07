@@ -1,6 +1,7 @@
 """Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository``,
 ``EstablishmentRepository``, ``RoomRepository``, ``CourseTypeRepository``,
-``TeacherRepository`` (indisponibilités récurrentes comprises) et ``HolidayRepository``."""
+``TeacherRepository`` (indisponibilités récurrentes comprises), ``AbsenceRepository`` et
+``HolidayRepository``."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from edt.adapters.db.models import (
+    AbsenceRow,
     AccountEstablishmentRow,
     AccountRow,
     AuthSessionRow,
@@ -23,12 +25,15 @@ from edt.adapters.db.models import (
     TeacherRow,
     WeeklyUnavailabilityRow,
 )
+from edt.domain.absence import Absence, overlapping, sort_key
 from edt.domain.course_types import CourseTypeFields
 from edt.domain.establishment import DEFAULT_TIME_STEP_MINUTES, EstablishmentSettings
 from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
 from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.unavailability import UnavailabilitySlot
 from edt.domain.ports import (
+    AbsenceNotFoundError,
+    AbsenceOverlapError,
     Account,
     AuthSession,
     CourseType,
@@ -40,6 +45,7 @@ from edt.domain.ports import (
     Room,
     RoomNotFoundError,
     Teacher,
+    TeacherAbsence,
     TeacherActiveError,
     TeacherNotFoundError,
 )
@@ -718,6 +724,13 @@ class SqlTeacherRepository:
             if row.archived_at is None:
                 raise TeacherActiveError(teacher_id)
             row.first_name, row.last_name = first_name, last_name
+            # Absences datées : données personnelles, supprimées avec le nom (RGPD).
+            s.execute(
+                delete(AbsenceRow).where(
+                    AbsenceRow.establishment_id == establishment_id,
+                    AbsenceRow.teacher_id == teacher_id,
+                )
+            )
             row.updated_at = now
             s.flush()
             return _teacher(row)
@@ -780,6 +793,169 @@ class SqlTeacherRepository:
                     row.updated_at = now
         except IntegrityError:
             raise RestoreConflictError(teacher_id) from None
+
+
+# --- Absences datées (story 2.7) ----------------------------------------------------------
+
+
+def _absence(row: AbsenceRow) -> TeacherAbsence:
+    return TeacherAbsence(
+        id=row.id,
+        teacher_id=row.teacher_id,
+        absence=Absence(row.start_date, row.start_minute, row.end_date, row.end_minute),
+    )
+
+
+def _write_absence(row: AbsenceRow, absence: Absence) -> None:
+    row.start_date = absence.start_date
+    row.start_minute = absence.start_minute
+    row.end_date = absence.end_date
+    row.end_minute = absence.end_minute
+
+
+def _sorted_absences(rows: list[AbsenceRow]) -> list[TeacherAbsence]:
+    return sorted(
+        (_absence(row) for row in rows), key=lambda item: (*sort_key(item.absence), item.id)
+    )
+
+
+class SqlAbsenceRepository:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sf = session_factory
+
+    @staticmethod
+    def _require_teacher(s: Session, establishment_id: int, teacher_id: int) -> None:
+        row = s.get(TeacherRow, teacher_id)
+        if row is None or row.establishment_id != establishment_id:
+            raise TeacherNotFoundError(teacher_id)
+
+    @staticmethod
+    def _rows(s: Session, establishment_id: int, teacher_id: int) -> list[AbsenceRow]:
+        return list(
+            s.scalars(
+                select(AbsenceRow).where(
+                    AbsenceRow.establishment_id == establishment_id,
+                    AbsenceRow.teacher_id == teacher_id,
+                )
+            )
+        )
+
+    @classmethod
+    def _overlapping(
+        cls,
+        s: Session,
+        establishment_id: int,
+        teacher_id: int,
+        absence: Absence,
+        except_id: int | None = None,
+    ) -> TeacherAbsence | None:
+        """Première autre absence du professeur qui recouvre ``absence`` (lue sous le verrou
+        d'écriture de l'appelant) ; l'absence ``except_id`` (modifiée) est exclue."""
+        others = {
+            row.id: _absence(row)
+            for row in cls._rows(s, establishment_id, teacher_id)
+            if row.id != except_id
+        }
+        hit = overlapping(((key, item.absence) for key, item in others.items()), absence)
+        return None if hit is None else others[hit]
+
+    @staticmethod
+    def _own(s: Session, establishment_id: int, teacher_id: int, absence_id: int) -> AbsenceRow:
+        row = s.get(AbsenceRow, absence_id)
+        if row is None or row.establishment_id != establishment_id or row.teacher_id != teacher_id:
+            raise AbsenceNotFoundError(absence_id)
+        return row
+
+    def list(self, establishment_id: int, teacher_id: int) -> list[TeacherAbsence]:
+        with self._sf() as s:
+            self._require_teacher(s, establishment_id, teacher_id)
+            return _sorted_absences(self._rows(s, establishment_id, teacher_id))
+
+    def list_for_establishment(self, establishment_id: int) -> list[TeacherAbsence]:
+        with self._sf() as s:
+            rows = s.scalars(
+                select(AbsenceRow).where(AbsenceRow.establishment_id == establishment_id)
+            ).all()
+            return _sorted_absences(list(rows))
+
+    def get(self, establishment_id: int, teacher_id: int, absence_id: int) -> TeacherAbsence:
+        with self._sf() as s:
+            self._require_teacher(s, establishment_id, teacher_id)
+            return _absence(self._own(s, establishment_id, teacher_id, absence_id))
+
+    def create(
+        self, establishment_id: int, teacher_id: int, absence: Absence
+    ) -> TeacherAbsence:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            self._require_teacher(s, establishment_id, teacher_id)
+            existing = self._overlapping(s, establishment_id, teacher_id, absence)
+            if existing is not None:
+                raise AbsenceOverlapError(existing)
+            row = AbsenceRow(establishment_id=establishment_id, teacher_id=teacher_id)
+            _write_absence(row, absence)
+            s.add(row)
+            s.flush()
+            return _absence(row)
+
+    def update(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        absence_id: int,
+        absence: Absence,
+    ) -> TeacherAbsence:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            self._require_teacher(s, establishment_id, teacher_id)
+            row = self._own(s, establishment_id, teacher_id, absence_id)
+            existing = self._overlapping(
+                s, establishment_id, teacher_id, absence, except_id=absence_id
+            )
+            if existing is not None:
+                raise AbsenceOverlapError(existing)
+            _write_absence(row, absence)
+            s.flush()
+            return _absence(row)
+
+    def delete(self, establishment_id: int, teacher_id: int, absence_id: int) -> TeacherAbsence:
+        with self._sf.begin() as s:
+            _lock_for_write(s)
+            self._require_teacher(s, establishment_id, teacher_id)
+            row = self._own(s, establishment_id, teacher_id, absence_id)
+            deleted = _absence(row)
+            s.delete(row)
+            return deleted
+
+    def restore(
+        self,
+        establishment_id: int,
+        teacher_id: int,
+        absence_id: int,
+        absence: Absence,
+    ) -> None:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                self._require_teacher(s, establishment_id, teacher_id)
+                row = s.get(AbsenceRow, absence_id)
+                if row is not None:
+                    if row.establishment_id != establishment_id or row.teacher_id != teacher_id:
+                        raise AbsenceNotFoundError(absence_id)
+                    raise RestoreConflictError(absence_id)
+                # Seul un id déjà attribué (absence supprimée) peut être recréé.
+                last = s.scalar(text("SELECT seq FROM sqlite_sequence WHERE name = 'absence'"))
+                if last is None or absence_id < 1 or absence_id > last:
+                    raise AbsenceNotFoundError(absence_id)
+                if self._overlapping(s, establishment_id, teacher_id, absence) is not None:
+                    raise RestoreConflictError(absence_id)
+                restored = AbsenceRow(
+                    id=absence_id, establishment_id=establishment_id, teacher_id=teacher_id
+                )
+                _write_absence(restored, absence)
+                s.add(restored)
+        except IntegrityError:
+            raise RestoreConflictError(absence_id) from None
 
 
 # --- Jours fériés (story 2.6) -------------------------------------------------------------

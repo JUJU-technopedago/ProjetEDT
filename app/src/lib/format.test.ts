@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatAbsence,
   formatCountry,
   formatDate,
   formatDayMonthYear,
@@ -9,6 +10,7 @@ import {
   formatTime,
   formatTimeRange,
   formatWeekday,
+  todayIso,
 } from './format'
 
 describe('formatDate', () => {
@@ -121,5 +123,36 @@ describe('formatWeekday', () => {
 
   it.each([0, 8])('refuse %j', (value) => {
     expect(() => formatWeekday(value)).toThrow(RangeError)
+  })
+})
+
+describe('formatAbsence', () => {
+  const absence = (start_date: string, start_minute: number, end_date: string, end_minute: number) => ({
+    start_date,
+    start_minute,
+    end_date,
+    end_minute,
+  })
+
+  it('un jour : « mer. 10 mars · journée », « mer. 10 mars · 9 h–12 h »', () => {
+    expect(formatAbsence(absence('2027-03-10', 0, '2027-03-10', 1440))).toBe('mer. 10 mars · journée')
+    expect(formatAbsence(absence('2027-03-10', 540, '2027-03-10', 720))).toBe('mer. 10 mars · 9 h–12 h')
+  })
+
+  it('une période : « 3–14 mars », « 25 mars – 5 avril », « 3 mars 13 h – 14 mars »', () => {
+    expect(formatAbsence(absence('2027-03-03', 0, '2027-03-14', 1440))).toBe('3–14 mars')
+    expect(formatAbsence(absence('2027-03-25', 0, '2027-04-05', 1440))).toBe('25 mars – 5 avril')
+    expect(formatAbsence(absence('2027-03-03', 780, '2027-03-14', 1440))).toBe('3 mars 13 h – 14 mars')
+    expect(formatAbsence(absence('2027-03-03', 0, '2027-03-14', 780))).toBe('3 mars – 14 mars 13 h')
+  })
+
+  it('une période qui change d’année : années affichées', () => {
+    expect(formatAbsence(absence('2027-12-28', 0, '2028-01-04', 1440))).toBe('28 décembre 2027 – 4 janvier 2028')
+  })
+})
+
+describe('todayIso', () => {
+  it('date locale du navigateur au format ISO', () => {
+    expect(todayIso(new Date(2027, 2, 5, 23, 30))).toBe('2027-03-05')
   })
 })

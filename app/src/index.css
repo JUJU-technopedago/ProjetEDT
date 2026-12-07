@@ -162,3 +162,9 @@
     @apply bg-background text-foreground typo-body;
   }
 }
+
+/* Toast « Annuler » cliquable même quand un `Sheet` modal est ouvert (Radix coupe alors les
+   événements de pointeur du reste de la page). */
+[data-sonner-toaster] {
+  pointer-events: auto;
+}

@@ -559,7 +559,7 @@ describe('formulaire Réglages : pas de saisie des horaires', () => {
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 
     const message =
-      "Passage à 1 h impossible : 2 professeurs ont une indisponibilité à la demi-heure (archivés compris). Corriger d'abord leurs grilles."
+      "Passage à 1 h impossible : 2 professeurs ont une indisponibilité ou une absence à la demi-heure (archivés compris). Corriger d'abord leurs grilles ou leurs absences."
     const error = await screen.findByText(message)
     expect(group.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
     expect(within(group).getByText(message)).toBeTruthy()

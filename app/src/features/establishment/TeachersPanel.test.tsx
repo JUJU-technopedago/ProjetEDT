@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { json, newQueryClient, renderWithProviders } from '@/test/http'
 import { tabsQueryKey } from './establishment-api'
@@ -19,6 +19,8 @@ type Teacher = State & { id: number }
 type Slot = { weekday: number; start_minute: number; end_minute: number }
 type Schedule = { weekdays: number[]; start_minute: number; end_minute: number }
 type Call = { method: string; path: string; body: unknown }
+type AbsenceBody = { start_date: string; start_minute: number; end_date: string; end_minute: number }
+type Absence = AbsenceBody & { id: number; teacher_id: number }
 
 const TEACHERS = '/api/establishments/1/teachers'
 
@@ -49,7 +51,8 @@ function fakeTeachers(
     slots = {},
     courseTypes = [],
     timeStep = 30,
-  }: { slots?: Record<number, Slot[]>; courseTypes?: Schedule[]; timeStep?: 30 | 60 } = {},
+    absences = [],
+  }: { slots?: Record<number, Slot[]>; courseTypes?: Schedule[]; timeStep?: 30 | 60; absences?: Absence[] } = {},
 ) {
   const state = {
     teachers: initial.map((s, index) => ({ ...s, id: index + 1 })) as Teacher[],
@@ -58,14 +61,27 @@ function fakeTeachers(
     /** Indisponibilités récurrentes par professeur. */
     slots: { ...slots },
     /** Refus imposé à la prochaine écriture, puis oublié. */
-    next: null as null | { code: string; params: Record<string, unknown> },
+    next: null as null | { code: string; params: Record<string, unknown>; status?: number },
+    /** Absences datées (story 2.7), tous professeurs. */
+    absences: [...absences],
+    nextAbsenceId: Math.max(0, ...absences.map((a) => a.id)) + 1,
   }
-  const withName = (t: Teacher) => ({
-    ...t,
-    display_name: shortName(t),
-    weekly_unavailability: state.slots[t.id] ?? [],
-  })
-  const refuse = (code: string, params: Record<string, unknown> = {}) => json(422, { code, params, details: [] })
+  const absenceOut = ({ teacher_id: _teacher, ...absence }: Absence) => absence
+  const chronological = (list: Absence[]) =>
+    [...list].sort((a, b) => `${a.start_date} ${a.start_minute}`.localeCompare(`${b.start_date} ${b.start_minute}`))
+  const withName = (t: Teacher) => {
+    const own = chronological(state.absences.filter((a) => a.teacher_id === t.id))
+    const next = own.find((a) => a.end_date >= '2026-12-07')
+    return {
+      ...t,
+      display_name: shortName(t),
+      weekly_unavailability: state.slots[t.id] ?? [],
+      next_absence: next ? absenceOut(next) : null,
+      absence_count: own.length,
+    }
+  }
+  const refuse = (code: string, params: Record<string, unknown> = {}, status = 422) =>
+    json(status, { code, params, details: [] })
 
   vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
     const request = input as Request
@@ -100,11 +116,41 @@ function fakeTeachers(
         .sort((a, b) => a.last_name.localeCompare(b.last_name, 'fr', { numeric: true }))
       return json(200, sorted.map(withName))
     }
-    const body = request.method === 'POST' && /\/(archive|unarchive)$/.test(path) ? undefined : await request.json()
+    const absencesMatch = /^\/api\/establishments\/1\/teachers\/(\d+)\/absences(?:\/(\d+))?(?:\/(restore))?$/.exec(path)
+    if (request.method === 'GET' && absencesMatch) {
+      const teacherId = Number(absencesMatch[1])
+      return json(200, chronological(state.absences.filter((a) => a.teacher_id === teacherId)).map(absenceOut))
+    }
+    const body =
+      (request.method === 'POST' && /\/(archive|unarchive)$/.test(path)) || request.method === 'DELETE'
+        ? undefined
+        : await request.json()
     state.calls.push({ method: request.method, path, body })
     const forced = state.next
     state.next = null
-    if (forced) return refuse(forced.code, forced.params)
+    if (forced) return refuse(forced.code, forced.params, forced.status)
+    if (absencesMatch) {
+      const teacherId = Number(absencesMatch[1])
+      const absenceId = absencesMatch[2] ? Number(absencesMatch[2]) : undefined
+      const current = state.absences.find((a) => a.id === absenceId && a.teacher_id === teacherId)
+      if (request.method === 'POST' && absenceId === undefined) {
+        const created = { ...(body as AbsenceBody), id: state.nextAbsenceId++, teacher_id: teacherId }
+        state.absences.push(created)
+        return json(201, absenceOut(created))
+      }
+      if (request.method === 'PUT' && current) {
+        Object.assign(current, body as AbsenceBody)
+        return json(200, absenceOut(current))
+      }
+      if (request.method === 'DELETE' && current) {
+        state.absences = state.absences.filter((a) => a !== current)
+        return new Response(null, { status: 204 })
+      }
+      if (request.method === 'POST' && absencesMatch[3] && absenceId !== undefined && !current) {
+        state.absences.push({ ...(body as AbsenceBody), id: absenceId, teacher_id: teacherId })
+        return new Response(null, { status: 204 })
+      }
+    }
     const match = /^\/api\/establishments\/1\/teachers(?:\/(\d+))?(?:\/(restore|archive|unarchive|unavailability))?$/.exec(path)
     const id = match?.[1] ? Number(match[1]) : undefined
     const action = match?.[2]
@@ -707,5 +753,376 @@ describe('indisponibilités récurrentes', () => {
 
     expect(await screen.findByText('Indisponible : mar. 9 h–12 h')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Indisponibilités de Sophie/ })).toBeNull()
+  })
+})
+
+describe('absences datées', () => {
+  const ROW = 'Sophie MARTIN #1'
+  const openButton = (row = ROW) => screen.findByRole('button', { name: `Absences de ${row}` })
+  const sheet = () => screen.getByRole('dialog', { name: 'Absences de Sophie M.' })
+  const inSheet = () => within(sheet())
+  const absence = (start_date: string, start_minute: number, end_date: string, end_minute: number, id = 1) => ({
+    id,
+    teacher_id: 1,
+    start_date,
+    start_minute,
+    end_date,
+    end_minute,
+  })
+
+  async function openSheet(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await openButton())
+    await inSheet().findByRole('button', { name: '+ Absence' })
+  }
+
+  it('Sheet sans champ motif ; un jour par défaut, journée entière → puce « mer. 10 mars · journée »', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    expect(await screen.findByText('Aucune absence')).toBeTruthy()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    expect(within(form).getByRole('radio', { name: 'Un jour' })).toHaveProperty('checked', true)
+    expect(within(form).getByRole('checkbox', { name: 'Journée entière' })).toHaveProperty('checked', true)
+    expect(within(form).queryByLabelText(/motif/i)).toBeNull()
+    expect(within(form).queryByLabelText('Part à')).toBeNull()
+    await user.type(within(form).getByLabelText('Jour'), '2027-03-10')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await waitFor(() =>
+      expect(server.calls).toEqual([
+        {
+          method: 'POST',
+          path: `${TEACHERS}/1/absences`,
+          body: { start_date: '2027-03-10', start_minute: 0, end_date: '2027-03-10', end_minute: 1440 },
+        },
+      ]),
+    )
+    expect(await inSheet().findByRole('button', { name: "Modifier l'absence : mer. 10 mars · journée" })).toBeTruthy()
+    expect(await screen.findByText('Sophie M. : absence ajoutée (mer. 10 mars · journée).')).toBeTruthy()
+  })
+
+  it('un jour, plage horaire 9 h–12 h', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    await user.type(within(form).getByLabelText('Jour'), '2027-03-10')
+    await user.click(within(form).getByRole('checkbox', { name: 'Journée entière' }))
+    expect(within(form).queryByLabelText('Part à')).toBeNull()
+    await user.type(within(form).getByLabelText('Heure de début'), '09:00')
+    await user.type(within(form).getByLabelText('Heure de fin'), '12:00')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await waitFor(() =>
+      expect(server.calls.at(-1)?.body).toEqual({
+        start_date: '2027-03-10',
+        start_minute: 540,
+        end_date: '2027-03-10',
+        end_minute: 720,
+      }),
+    )
+    expect(await inSheet().findByRole('button', { name: "Modifier l'absence : mer. 10 mars · 9 h–12 h" })).toBeTruthy()
+  })
+
+  it('une période : une case par date ; départ décoché « Part à » 13:00, retour en journée entière', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    await user.click(within(form).getByRole('radio', { name: 'Une période' }))
+    const from = within(form).getByRole('group', { name: 'Du' })
+    const to = within(form).getByRole('group', { name: 'Au' })
+    await user.type(within(from).getByLabelText('Du'), '2027-03-03')
+    const toDate = within(to).getByLabelText('Au')
+    await user.clear(toDate)
+    await user.type(toDate, '2027-03-14')
+    expect(within(from).getByRole('checkbox', { name: 'Journée entière' })).toHaveProperty('checked', true)
+    expect(within(to).getByRole('checkbox', { name: 'Journée entière' })).toHaveProperty('checked', true)
+    await user.click(within(from).getByRole('checkbox', { name: 'Journée entière' }))
+    expect(within(form).queryByLabelText('Revient à')).toBeNull()
+    const leaves = within(from).getByLabelText('Part à')
+    expect(leaves).toHaveProperty('required', true)
+    await user.type(leaves, '13:00')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await waitFor(() =>
+      expect(server.calls.at(-1)?.body).toEqual({
+        start_date: '2027-03-03',
+        start_minute: 780,
+        end_date: '2027-03-14',
+        end_minute: 1440,
+      }),
+    )
+    expect(await inSheet().findByRole('button', { name: "Modifier l'absence : 3 mars 13 h – 14 mars" })).toBeTruthy()
+  })
+
+  it('une période : retour décoché « Revient à » 13:00 le 14 mars', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    await user.click(within(form).getByRole('radio', { name: 'Une période' }))
+    await user.type(within(within(form).getByRole('group', { name: 'Du' })).getByLabelText('Du'), '2027-03-03')
+    const to = within(form).getByRole('group', { name: 'Au' })
+    const toDate = within(to).getByLabelText('Au')
+    await user.clear(toDate)
+    await user.type(toDate, '2027-03-14')
+    await user.click(within(to).getByRole('checkbox', { name: 'Journée entière' }))
+    expect(within(form).queryByLabelText('Part à')).toBeNull()
+    await user.type(within(to).getByLabelText('Revient à'), '13:00')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await waitFor(() =>
+      expect(server.calls.at(-1)?.body).toEqual({
+        start_date: '2027-03-03',
+        start_minute: 0,
+        end_date: '2027-03-14',
+        end_minute: 780,
+      }),
+    )
+  })
+
+  it('refus 422 : erreur sous le champ concerné, la saisie reste', async () => {
+    const server = fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    await user.type(within(form).getByLabelText('Jour'), '2027-03-10')
+    await user.click(within(form).getByRole('checkbox', { name: 'Journée entière' }))
+    await user.type(within(form).getByLabelText('Heure de début'), '09:00')
+    await user.type(within(form).getByLabelText('Heure de fin'), '09:00')
+    server.next = { code: 'ABSENCE_INVALIDE', params: { field: 'end_minute' } }
+
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    const error = await within(form).findByText('Le retour doit suivre le départ.')
+    const endTime = within(form).getByLabelText('Heure de fin')
+    expect(endTime.getAttribute('aria-describedby')).toBe(error.id)
+    expect(endTime.getAttribute('aria-invalid')).toBe('true')
+    expect(within(form).getByLabelText('Jour')).toHaveProperty('value', '2027-03-10')
+  })
+
+  it('chevauchement refusé (409) : l’absence existante est nommée sous le formulaire', async () => {
+    const server = fakeTeachers([SOPHIE], { absences: [absence('2027-03-03', 0, '2027-03-14', 1440)] })
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    await user.type(within(form).getByLabelText('Jour'), '2027-03-10')
+    server.next = {
+      status: 409,
+      code: 'ABSENCE_CHEVAUCHEMENT',
+      params: { absence_id: 1, start_date: '2027-03-03', start_minute: 0, end_date: '2027-03-14', end_minute: 1440 },
+    }
+
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    expect(await within(form).findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Chevauche l’absence « 3–14 mars » de ce professeur.'.replace('’', "'"),
+    )
+  })
+
+  it('à venir d’abord, passées repliées ; résumé de ligne : prochaine et nombre', async () => {
+    fakeTeachers([SOPHIE], {
+      absences: [
+        absence('2001-01-02', 0, '2001-01-02', 1440, 1),
+        absence('2099-05-01', 0, '2099-05-01', 1440, 2),
+        absence('2099-03-25', 0, '2099-04-05', 1440, 3),
+      ],
+    })
+    const user = userEvent.setup()
+    renderPanel()
+
+    expect(await screen.findByText('25 mars – 5 avril · 3 absences')).toBeTruthy()
+    await openSheet(user)
+
+    const chips = inSheet()
+      .getAllByRole('button', { name: /^Modifier l'absence/ })
+      .map((chip) => chip.textContent)
+    expect(chips).toEqual(['25 mars – 5 avril', 'ven. 1 mai · journée', 'mar. 2 janvier · journée'])
+    const past = inSheet().getByText('Passées (1)').closest('details')!
+    expect(past.open).toBe(false)
+    expect(within(past).getByRole('button', { name: /^Modifier l'absence/ }).textContent).toBe('mar. 2 janvier · journée')
+  })
+
+  it('modifier une absence depuis sa puce', async () => {
+    const server = fakeTeachers([SOPHIE], { absences: [absence('2027-03-10', 540, '2027-03-10', 720)] })
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: "Modifier l'absence : mer. 10 mars · 9 h–12 h" }))
+    const form = inSheet().getByRole('form', { name: "Modifier l'absence" })
+    expect(within(form).getByRole('checkbox', { name: 'Journée entière' })).toHaveProperty('checked', false)
+    expect(within(form).getByLabelText('Heure de début')).toHaveProperty('value', '09:00')
+    expect(within(form).getByLabelText('Heure de fin')).toHaveProperty('value', '12:00')
+    await user.click(within(form).getByRole('checkbox', { name: 'Journée entière' }))
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() =>
+      expect(server.calls).toEqual([
+        {
+          method: 'PUT',
+          path: `${TEACHERS}/1/absences/1`,
+          body: { start_date: '2027-03-10', start_minute: 0, end_date: '2027-03-10', end_minute: 1440 },
+        },
+      ]),
+    )
+    expect(await inSheet().findByRole('button', { name: "Modifier l'absence : mer. 10 mars · journée" })).toBeTruthy()
+  })
+
+  it('supprimer (AlertDialog) puis Annuler : l’absence exacte est recréée avec le même id', async () => {
+    const server = fakeTeachers([SOPHIE], { absences: [absence('2027-03-03', 780, '2027-03-14', 1440, 7)] })
+    // jsdom ne lit pas `index.css` : le Toast y reste sous le `pointer-events: none` du Sheet modal.
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    renderPanel()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: "Modifier l'absence : 3 mars 13 h – 14 mars" }))
+    await user.click(inSheet().getByRole('button', { name: 'Supprimer' }))
+    const confirm = await screen.findByRole('alertdialog', { name: "Supprimer l'absence « 3 mars 13 h – 14 mars » ?" })
+    await user.click(within(confirm).getByRole('button', { name: 'Supprimer' }))
+
+    await waitFor(() => expect(server.absences).toEqual([]))
+    expect(await screen.findByText('Sophie M. : absence supprimée (3 mars 13 h – 14 mars).')).toBeTruthy()
+    await user.click(await screen.findByRole('button', { name: 'Annuler' }))
+
+    await waitFor(() =>
+      expect(server.calls.at(-1)).toEqual({
+        method: 'POST',
+        path: `${TEACHERS}/1/absences/7/restore`,
+        body: { start_date: '2027-03-03', start_minute: 780, end_date: '2027-03-14', end_minute: 1440 },
+      }),
+    )
+    expect(server.absences).toEqual([absence('2027-03-03', 780, '2027-03-14', 1440, 7)])
+    expect(await inSheet().findByRole('button', { name: "Modifier l'absence : 3 mars 13 h – 14 mars" })).toBeTruthy()
+  })
+
+  it('établissement réglé à 1 h : champs d’heure au pas de 3600 s', async () => {
+    fakeTeachers([SOPHIE], { timeStep: 60 })
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    await user.click(inSheet().getByRole('checkbox', { name: 'Journée entière' }))
+
+    expect(inSheet().getByLabelText('Heure de début').getAttribute('step')).toBe('3600')
+    expect(inSheet().getByLabelText('Heure de fin').getAttribute('step')).toBe('3600')
+  })
+
+  it('professeur archivé : bouton « Absences » et Sheet ouvert', async () => {
+    fakeTeachers([PAUL, { ...SOPHIE, archived: true }], {
+      absences: [{ ...absence('2099-03-10', 0, '2099-03-10', 1440), teacher_id: 2 }],
+    })
+    const user = userEvent.setup()
+    renderPanel()
+    await openButton('Paul DURAND #1')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Afficher les archivés' }))
+    await user.click(await openButton('Sophie MARTIN #2'))
+
+    expect(await inSheet().findByRole('button', { name: "Modifier l'absence : mar. 10 mars · journée" })).toBeTruthy()
+    expect(inSheet().getByRole('button', { name: '+ Absence' })).toBeTruthy()
+  })
+  it('refus hors pas (1 h) : « Choisir une heure par pas de 1 h. » sous l’heure de début', async () => {
+    const server = fakeTeachers([SOPHIE], { timeStep: 60 })
+    const user = userEvent.setup()
+    renderPanel()
+    await openSheet(user)
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    await user.type(within(form).getByLabelText('Jour'), '2027-03-10')
+    await user.click(within(form).getByRole('checkbox', { name: 'Journée entière' }))
+    await user.type(within(form).getByLabelText('Heure de début'), '09:30')
+    await user.type(within(form).getByLabelText('Heure de fin'), '12:00')
+    server.next = { code: 'ABSENCE_INVALIDE', params: { field: 'start_minute', step_minutes: 60 } }
+
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    const error = await within(form).findByText('Choisir une heure par pas de 1 h.')
+    const startTime = within(form).getByLabelText('Heure de début')
+    expect(startTime.getAttribute('aria-invalid')).toBe('true')
+    expect(startTime.getAttribute('aria-describedby')).toBe(error.id)
+  })
+
+  it('après un ajout, le résumé de la ligne passe de « Aucune absence » à la prochaine et au nombre', async () => {
+    fakeTeachers([SOPHIE])
+    const user = userEvent.setup()
+    renderPanel()
+    expect(await screen.findByText('Aucune absence')).toBeTruthy()
+    await openSheet(user)
+
+    await user.click(inSheet().getByRole('button', { name: '+ Absence' }))
+    const form = inSheet().getByRole('form', { name: 'Nouvelle absence' })
+    await user.type(within(form).getByLabelText('Jour'), '2027-03-10')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    expect(await screen.findByText('mer. 10 mars · journée · 1 absence')).toBeTruthy()
+    expect(screen.queryByText('Aucune absence')).toBeNull()
+  })
+
+  it('« Annuler » refusé (409) après fermeture du Sheet : Toast du refus', async () => {
+    const server = fakeTeachers([SOPHIE], { absences: [absence('2027-03-10', 0, '2027-03-10', 1440, 4)] })
+    // jsdom ne lit pas `index.css` : le Toast y reste sous le `pointer-events: none` du Sheet modal.
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    renderPanel()
+    await openSheet(user)
+    await user.click(inSheet().getByRole('button', { name: "Modifier l'absence : mer. 10 mars · journée" }))
+    await user.click(inSheet().getByRole('button', { name: 'Supprimer' }))
+    const confirm = await screen.findByRole('alertdialog')
+    await user.click(within(confirm).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(server.absences).toEqual([]))
+
+    await user.click(within(sheet()).getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    server.next = { status: 409, code: 'ANNULATION_IMPOSSIBLE', params: {} }
+    await user.click(await screen.findByRole('button', { name: 'Annuler' }))
+
+    expect(await screen.findByText('Annulation impossible : les données ont changé entre-temps.')).toBeTruthy()
+    expect(server.calls.at(-1)?.path).toBe(`${TEACHERS}/1/absences/4/restore`)
+  })
+
+  describe('à venir et passées selon la date du jour', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2027-03-10T10:00:00'))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('absence en cours sous « À venir », absence finie hier sous « Passées »', async () => {
+      fakeTeachers([SOPHIE], {
+        absences: [
+          absence('2027-03-08', 0, '2027-03-09', 1440, 1),
+          absence('2027-03-10', 0, '2027-03-12', 1440, 2),
+        ],
+      })
+      const user = userEvent.setup()
+      renderPanel()
+      await openSheet(user)
+
+      const upcoming = inSheet().getByRole('region', { name: 'À venir' })
+      expect(within(upcoming).getByRole('button', { name: /^Modifier l'absence/ }).textContent).toBe('10–12 mars')
+      const past = inSheet().getByText('Passées (1)').closest('details')!
+      expect(within(past).getByRole('button', { name: /^Modifier l'absence/ }).textContent).toBe('8–9 mars')
+    })
   })
 })

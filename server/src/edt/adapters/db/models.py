@@ -249,6 +249,46 @@ class WeeklyUnavailabilityRow(Base):
     end_minute: Mapped[int] = mapped_column(Integer)
 
 
+# --- Absences datées (story 2.7) ----------------------------------------------------------
+
+
+class AbsenceRow(Base):
+    """Absence datée d'un professeur, rattachée au professeur et jamais au mois :
+    intervalle semi-ouvert ``[start_date start_minute, end_date end_minute)`` (AD-10),
+    journée entière ``0 → 1440``. Aucun motif ni type (NFR10). Supprimée avec le professeur
+    ou l'établissement, et à l'anonymisation du professeur.
+
+    ``AUTOINCREMENT`` : un id n'est jamais réattribué, « Annuler » une suppression recrée
+    l'absence avec le même id.
+    """
+
+    __tablename__ = "absence"
+    __table_args__ = (
+        CheckConstraint(
+            "start_minute >= 0 AND start_minute < 1440 AND end_minute > 0 AND end_minute <= 1440",
+            name="minutes_range",
+        ),
+        CheckConstraint("start_minute % 30 = 0 AND end_minute % 30 = 0", name="minutes_step"),
+        CheckConstraint(
+            "end_date > start_date OR (end_date = start_date AND end_minute > start_minute)",
+            name="end_after_start",
+        ),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    teacher_id: Mapped[int] = mapped_column(
+        ForeignKey("teacher.id", ondelete="CASCADE"), index=True
+    )
+    start_date: Mapped[date_type] = mapped_column(Date)
+    start_minute: Mapped[int] = mapped_column(Integer)
+    end_date: Mapped[date_type] = mapped_column(Date)
+    end_minute: Mapped[int] = mapped_column(Integer)
+
+
 # --- Jours fériés (story 2.6) -------------------------------------------------------------
 
 

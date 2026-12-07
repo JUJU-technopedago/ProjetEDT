@@ -6,7 +6,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastUndo } from '@/components/toasts'
 import { t } from '@/i18n'
-import { formatDuration } from '@/lib/format'
+import { formatAbsence, formatDuration } from '@/lib/format'
+import { AbsencesSheet } from './AbsencesSheet'
 import { EditableTable, EditableTableSkeleton, type EditableColumn } from './EditableTable'
 import { hoursText, minutesOfHours } from './input'
 import { LEVELS, levelLabel, levelsOf, levelsText, parseLevels } from './levels'
@@ -100,8 +101,43 @@ function UnavailabilityCell({ teacher, onOpen }: { teacher: Teacher; onOpen: (te
   )
 }
 
+/** Résumé des absences datées (UX-DR13) : la prochaine et leur nombre, ou « Aucune absence ». */
+function absenceSummary(teacher: Teacher): string {
+  if (teacher.absence_count === 0) return t('app.pages.establishment.teachers.absences.none')
+  const next = teacher.next_absence
+    ? formatAbsence(teacher.next_absence)
+    : t('app.pages.establishment.teachers.absences.noneUpcoming')
+  return t('app.pages.establishment.teachers.absences.summary', { next, count: teacher.absence_count })
+}
+
+/** Colonne « Absences » (story 2.7), archivés compris : résumé et bouton qui ouvre le `Sheet`. */
+function AbsencesCell({ teacher, onOpen }: { teacher: Teacher; onOpen: (teacher: Teacher) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="tabular-nums">{absenceSummary(teacher)}</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={t('app.pages.establishment.teachers.absences.button', { name: rowLabel(teacher) })}
+        onClick={() => onOpen(teacher)}
+      >
+        {t('app.pages.establishment.teachers.absences.column')}
+      </Button>
+    </div>
+  )
+}
+
 /** Archivés, sous le tableau : lecture seule, mention « (archivé) », menu « Réactiver ». */
-function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarchive: (teacher: Teacher) => void }) {
+function ArchivedTable({
+  teachers,
+  onUnarchive,
+  onOpenAbsences,
+}: {
+  teachers: Teacher[]
+  onUnarchive: (teacher: Teacher) => void
+  onOpenAbsences: (teacher: Teacher) => void
+}) {
   if (teachers.length === 0) return <p className="text-muted-foreground">{t('app.pages.establishment.teachers.noArchived')}</p>
   return (
     <Table>
@@ -114,6 +150,7 @@ function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarc
           <TableHead>{t('app.pages.establishment.teachers.levels')}</TableHead>
           <TableHead>{t('app.pages.establishment.teachers.planned')}</TableHead>
           <TableHead>{t('app.pages.establishment.teachers.unavailability')}</TableHead>
+          <TableHead>{t('app.pages.establishment.teachers.absences.column')}</TableHead>
           <TableHead>
             <span className="sr-only">{t('app.editableTable.actions')}</span>
           </TableHead>
@@ -133,6 +170,9 @@ function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarc
             <TableCell className="tabular-nums">{formatDuration(teacher.planned_minutes)}</TableCell>
             <TableCell>
               <UnavailabilitySummary teacher={teacher} />
+            </TableCell>
+            <TableCell>
+              <AbsencesCell teacher={teacher} onOpen={onOpenAbsences} />
             </TableCell>
             <TableCell className="w-12 text-right">
               <DropdownMenu>
@@ -161,6 +201,9 @@ function ArchivedTable({ teachers, onUnarchive }: { teachers: Teacher[]; onUnarc
  *
  * Colonne « Indisponibilités » (story 2.5) : résumé et bouton qui ouvre la grille de la
  * semaine dans un `Sheet` ; les archivés n'en montrent que le résumé.
+ *
+ * Colonne « Absences » (story 2.7) : prochaine absence et nombre, bouton qui ouvre le `Sheet`
+ * des absences datées, archivés compris (préparer un retour).
  */
 export function TeachersPanel({ establishmentId }: { establishmentId: number }) {
   const checkboxId = useId()
@@ -171,6 +214,11 @@ export function TeachersPanel({ establishmentId }: { establishmentId: number }) 
   // Professeur dont la grille est ouverte (relu dans la liste pour suivre le cache).
   const [editingId, setEditingId] = useState<number | null>(null)
   const editing = teachers.data?.find((teacher) => teacher.id === editingId)
+  // Professeur dont les absences sont ouvertes, actif ou archivé.
+  const [absencesId, setAbsencesId] = useState<number | null>(null)
+  const absencesOf =
+    teachers.data?.find((teacher) => teacher.id === absencesId) ??
+    archived.data?.find((teacher) => teacher.id === absencesId)
 
   const columns = useMemo<readonly EditableColumn<TeacherDraft, Teacher>[]>(
     () => [
@@ -197,6 +245,13 @@ export function TeachersPanel({ establishmentId }: { establishmentId: number }) 
         kind: 'display',
         className: 'min-w-56',
         render: ({ row }) => (row ? <UnavailabilityCell teacher={row} onOpen={(teacher) => setEditingId(teacher.id)} /> : ''),
+      },
+      {
+        key: 'absences',
+        header: t('app.pages.establishment.teachers.absences.column'),
+        kind: 'display',
+        className: 'min-w-56',
+        render: ({ row }) => (row ? <AbsencesCell teacher={row} onOpen={(teacher) => setAbsencesId(teacher.id)} /> : ''),
       },
     ],
     [],
@@ -281,7 +336,11 @@ export function TeachersPanel({ establishmentId }: { establishmentId: number }) 
       </div>
       {showArchived &&
         (archived.data ? (
-          <ArchivedTable teachers={archived.data} onUnarchive={(teacher) => changeArchived(teacher, false)} />
+          <ArchivedTable
+            teachers={archived.data}
+            onUnarchive={(teacher) => changeArchived(teacher, false)}
+            onOpenAbsences={(teacher) => setAbsencesId(teacher.id)}
+          />
         ) : archived.isError ? (
           <p role="alert">{t('app.pages.establishment.teachers.unavailable')}</p>
         ) : (
@@ -293,6 +352,14 @@ export function TeachersPanel({ establishmentId }: { establishmentId: number }) 
           establishmentId={establishmentId}
           teacher={editing}
           onClose={() => setEditingId(null)}
+        />
+      )}
+      {absencesOf && (
+        <AbsencesSheet
+          key={absencesOf.id}
+          establishmentId={establishmentId}
+          teacher={absencesOf}
+          onClose={() => setAbsencesId(null)}
         />
       )}
     </div>

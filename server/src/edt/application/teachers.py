@@ -14,12 +14,14 @@ from dataclasses import dataclass
 from edt.domain.codes import Code
 from edt.domain.establishment import EstablishmentRuleError
 from edt.domain.ports import (
+    AbsenceRepository,
     Clock,
     EstablishmentRepository,
     RestoreConflictError,
     Teacher,
     TeacherActiveError,
     TeacherNotFoundError,
+    TeacherAbsence,
     TeacherRepository,
 )
 from edt.domain.teachers import (
@@ -55,10 +57,14 @@ class UnknownEstablishmentError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class NamedTeacher:
-    """Professeur et sa forme affichée hors de la fiche (« Stéphane Z. », « … #4 »)."""
+    """Professeur et sa forme affichée hors de la fiche (« Stéphane Z. », « … #4 »), avec le
+    résumé de ses absences datées (story 2.7) : la prochaine (en cours ou à venir) et leur
+    nombre total."""
 
     teacher: Teacher
     display_name: str
+    next_absence: TeacherAbsence | None = None
+    absence_count: int = 0
 
 
 def _impossible() -> EstablishmentRuleError:
@@ -76,17 +82,32 @@ class TeacherService:
         teachers: TeacherRepository,
         clock: Clock,
         establishments: EstablishmentRepository,
+        absences: AbsenceRepository,
     ) -> None:
         self._teachers = teachers
         self._clock = clock
         self._establishments = establishments
+        self._absences = absences
 
     def _named(self, establishment_id: int) -> list[NamedTeacher]:
-        """Tous les professeurs (archivés compris), triés, avec leur forme affichée."""
+        """Tous les professeurs (archivés compris), triés, avec leur forme affichée et le
+        résumé de leurs absences. Une absence est « prochaine » tant que son dernier jour
+        n'est pas passé."""
         teachers = self._teachers.list(establishment_id)
         names = display_names((t.id, t.first_name, t.last_name) for t in teachers)
         teachers.sort(key=lambda t: sort_key(t.first_name, t.last_name, t.id))
-        return [NamedTeacher(t, names[t.id]) for t in teachers]
+        today = self._clock.now().date()
+        counts: dict[int, int] = {}
+        upcoming: dict[int, TeacherAbsence] = {}
+        # Ordre chronologique : la première absence non passée est la prochaine.
+        for item in self._absences.list_for_establishment(establishment_id):
+            counts[item.teacher_id] = counts.get(item.teacher_id, 0) + 1
+            if item.absence.end_date >= today:
+                upcoming.setdefault(item.teacher_id, item)
+        return [
+            NamedTeacher(t, names[t.id], upcoming.get(t.id), counts.get(t.id, 0))
+            for t in teachers
+        ]
 
     def _one(self, establishment_id: int, teacher: Teacher) -> NamedTeacher:
         """Professeur relu avec sa forme affichée ; lève :class:`TeacherNotFoundError` s'il a
@@ -178,8 +199,9 @@ class TeacherService:
         return self.list(establishment_id, include_archived=True)
 
     def anonymize(self, establishment_id: int, teacher_id: int) -> NamedTeacher:
-        """Remplace le nom d'un professeur archivé par « Professeur Anonymisé » ; niveaux et
-        volume sont gardés. Lève :class:`UnknownEstablishmentError`,
+        """Remplace le nom d'un professeur archivé par « Professeur Anonymisé » et supprime
+        toutes ses absences datées, dans la même transaction (RGPD) ; niveaux et volume sont
+        gardés, les mois déjà générés ne sont pas touchés. Lève :class:`UnknownEstablishmentError`,
         :class:`TeacherNotFoundError` ou :class:`TeacherActiveError`."""
         self._require_establishment(establishment_id)
         teacher = self._teachers.anonymize(

@@ -18,9 +18,11 @@ from edt.domain.establishment import (
     tab_statuses,
     validate_settings,
 )
+from edt.domain.absence import absences_aligned
 from edt.domain.holidays import effective
 from edt.domain.unavailability import aligned
 from edt.domain.ports import (
+    AbsenceRepository,
     AccountRepository,
     Clock,
     CourseTypeRepository,
@@ -64,7 +66,7 @@ class UnknownAccountError(Exception):
 
 class TimeStepConflictError(Exception):
     """Pas de saisie refusé (``PAS_HORAIRE_INCOMPATIBLE``) : ``count`` professeurs (archivés
-    compris) ont une plage qui n'est pas sur ce pas. Jamais d'arrondi silencieux."""
+    compris) ont une plage ou une absence qui n'est pas sur ce pas. Jamais d'arrondi silencieux."""
 
     def __init__(self, count: int) -> None:
         super().__init__(count)
@@ -82,10 +84,12 @@ class EstablishmentService:
         course_types: CourseTypeRepository,
         teachers: TeacherRepository,
         holidays: HolidayRepository,
+        absences: AbsenceRepository,
         countries: frozenset[str],
         regions: Mapping[str, Sequence[tuple[str, str]]] | None = None,
     ) -> None:
         self._holidays = holidays
+        self._absences = absences
         self._countries = countries
         # Régions par pays : ``(code, nom)`` ; France et pays sans région absents.
         self._regions = {code: list(items) for code, items in (regions or {}).items()}
@@ -177,7 +181,7 @@ class EstablishmentService:
     ) -> Establishment:
         """Remplace nom, pays, zone, seuil et pas de saisie ; rien n'est écrit si une règle
         est refusée. Lève :class:`EstablishmentRuleError` ou :class:`TimeStepConflictError`
-        (des professeurs, archivés compris, ont une plage hors du nouveau pas)."""
+        (des professeurs, archivés compris, ont une plage ou une absence hors du nouveau pas)."""
         settings = validate_settings(
             name,
             country_code,
@@ -193,12 +197,19 @@ class EstablishmentService:
         # Seul le passage à 1 h peut rendre des plages existantes invalides (à 30 min, la
         # base n'admet que des multiples de 30) : vérifié seulement quand le pas y passe.
         if settings.time_step_minutes == 60 and current.time_step_minutes != 60:
-            misaligned = sum(
-                not aligned(teacher.weekly_unavailability, settings.time_step_minutes)
+            step = settings.time_step_minutes
+            # Un professeur compte une fois, qu'il ait une plage, une absence ou les deux.
+            misaligned = {
+                teacher.id
                 for teacher in self._teachers.list(establishment_id)
-            )
+                if not aligned(teacher.weekly_unavailability, step)
+            } | {
+                item.teacher_id
+                for item in self._absences.list_for_establishment(establishment_id)
+                if not absences_aligned((item.absence,), step)
+            }
             if misaligned:
-                raise TimeStepConflictError(misaligned)
+                raise TimeStepConflictError(len(misaligned))
         updated = self._establishments.update_settings(
             establishment_id, settings, self._clock.now()
         )
