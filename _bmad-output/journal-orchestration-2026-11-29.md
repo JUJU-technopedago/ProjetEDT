@@ -80,3 +80,15 @@ Le détail est dans le PRD.
 - **Kaneo** : epics MPP-9 à MPP-15 (label `epic`), stories MPP-16 à MPP-48 (label `story`, relation `subtask` vers leur epic). `ai-ready` sur 29 stories ; absent sur 3.6, 4.3 et 4.6 (décision à prendre dans la story) ; 5.4 porte `blocked` (attend l'exemple Excel). Identifiants : `_bmad-output/kaneo-ids-2026-11-29.txt`.
 - **Écart constaté** : MPP-6, 7 et 8 ont été supprimés par Julien. MPP-1, 2, 4 et 5 ont disparu aussi, sans qu'aucune session Claude de la machine ait appelé de suppression : la suppression s'est faite dans l'interface de Kaneo. Les tâches de démarrage ont été recréées à l'identique : MPP-49 (ex-MPP-1), MPP-50 (ex-MPP-2), MPP-51 (ex-MPP-4). MPP-5 n'est pas recréé : Julien ne se souvient pas de son contenu, et rien dans la planification n'en dépendait.
 - **Étapes suivantes** : `/bmad-sprint-planning`, puis `/bmad-build` sur la story 1.1 (MPP-16), qui crée le dépôt Git dédié.
+
+## 7. Point d'étape du 2026-12-07 (soir)
+
+- **Epic 1** : terminé (stories 1.1 à 1.6).
+- **Epic 2** (en cours) : 2.1 à 2.9 terminées et validées, dont la 2.7 « Saisir les congés et les absences d'un professeur » (commit `f68240a`, done `e5711b5`). Ordre restant : **2.11 → 2.10**.
+- **GitHub** : `main` poussé sur `origin` (`JUJU-technopedago/ProjetEDT`) le 2026-12-07 après la validation de la 2.7.
+- **Décisions de Julien du jour** :
+  - story 2.7 : deux absences d'un même professeur ne peuvent pas se chevaucher ; anonymiser un professeur supprime ses absences ; un professeur archivé garde des absences modifiables ;
+  - nouvelle story **2.11 « Choisir le format de saisie des dates »** (Kaneo `g1puof6wcd7hvrji7zwpuu5o`) : réglage d'établissement JJ/MM/AAAA (par défaut) ou AAAA/MM/JJ, pour la saisie seulement (l'affichage « mer. 10 mars » ne change pas) ; champ à trois cases jour / mois / année avec saut de case automatique, flèches et collage souple, plus un bouton calendrier.
+- **Où on s'est arrêté** : spec 2.11 rédigée, toutes les questions tranchées, **en attente d'approbation** (`implementation-artifacts/spec-2-11-choisir-le-format-de-saisie-des-dates.md`, statut `draft`). Contexte de l'epic 2 recompilé (`bf2b089`). sprint-status et Kaneo : 2.11 encore en backlog / to-do.
+- **Reprendre** : relancer `/bmad-build` sur la story 2.11. La spec en `draft` est reprise à l'étape de planification : relire, puis répondre « approuver et continuer ».
+- **Reporté** (`implementation-artifacts/deferred-work.md`) : vérifier dans un vrai navigateur que le Toast « Annuler » reste cliquable au-dessus d'un `Sheet`.
