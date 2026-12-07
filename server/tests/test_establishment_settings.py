@@ -31,7 +31,7 @@ SUPPORTED_COUNTRIES = supported_countries()
 
 
 def validate_settings(*args: object):  # noqa: ANN201
-    return _validate_settings(*args, SUPPORTED_COUNTRIES)
+    return _validate_settings(*args, SUPPORTED_COUNTRIES, time_step_minutes=30)
 from tests.conftest import execute, query
 from tests.test_establishments import _ajouter_compte, _client_de, _introuvable
 
@@ -40,6 +40,7 @@ REGLAGES_LYON = {
     "country_code": "FR",
     "holiday_zone": "metropole",
     "overtime_threshold_pct": 10,
+    "time_step_minutes": 30,
 }
 
 SVG = (
@@ -166,11 +167,16 @@ def test_liste_des_pays(auth_client: TestClient) -> None:
 def test_region_validee_par_le_domaine() -> None:
     regions = {"DE": ["BY", "BE"]}
 
-    assert _validate_settings("A", "DE", "BY", 0, SUPPORTED_COUNTRIES, regions).holiday_zone == "BY"
-    assert _validate_settings("A", "DE", None, 0, SUPPORTED_COUNTRIES, regions).holiday_zone is None
+    def regler(pays: str, zone: str | None):  # noqa: ANN202
+        return _validate_settings(
+            "A", pays, zone, 0, SUPPORTED_COUNTRIES, regions, time_step_minutes=30
+        )
+
+    assert regler("DE", "BY").holiday_zone == "BY"
+    assert regler("DE", None).holiday_zone is None
     for pays, zone in (("DE", "XX"), ("AE", "BY"), ("FR", "BY")):
         with pytest.raises(EstablishmentRuleError) as exc:
-            _validate_settings("A", pays, zone, 0, SUPPORTED_COUNTRIES, regions)
+            regler(pays, zone)
         assert exc.value.code is Code.ZONE_INVALIDE
 
 
@@ -197,6 +203,7 @@ def test_etablissement_neuf_non_regle(lyon: TestClient) -> None:
         "country_code": None,
         "holiday_zone": None,
         "overtime_threshold_pct": 0,
+        "time_step_minutes": 30,
         "has_logo": False,
     }
     onglets = lyon.get("/api/establishments/1/tabs").json()

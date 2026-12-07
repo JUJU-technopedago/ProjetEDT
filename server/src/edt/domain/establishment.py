@@ -1,4 +1,5 @@
-"""Règles des réglages d'un établissement (story 2.1) : nom, pays, zone, seuil, logo.
+"""Règles des réglages d'un établissement (story 2.1) : nom, pays, zone, seuil, logo, et
+pas de saisie des horaires (story 2.9).
 
 Un établissement est **réglé** quand son pays l'est. Les pays pris en charge sont ceux que
 couvre la source de jours fériés de repli (python-holidays) : la liste est calculée par
@@ -22,6 +23,9 @@ OVERTIME_THRESHOLD_MAX_PCT = 100
 LOGO_MAX_BYTES = 1024 * 1024
 # Hauteur du PNG produit à partir d'un logo SVG.
 LOGO_SVG_HEIGHT = 256
+# Pas de saisie des horaires (story 2.9) : 30 min ou 1 h, 30 par défaut.
+TIME_STEPS: tuple[int, ...] = (30, 60)
+DEFAULT_TIME_STEP_MINUTES = 30
 
 FRANCE = "FR"
 
@@ -59,6 +63,7 @@ class EstablishmentSettings:
     country_code: str | None
     holiday_zone: str | None
     overtime_threshold_pct: int
+    time_step_minutes: int
 
 
 def clean_name(name: str) -> str:
@@ -78,10 +83,12 @@ def validate_settings(
     overtime_threshold_pct: object,
     supported_countries: Collection[str],
     regions: Mapping[str, Collection[str]] | None = None,
+    *,
+    time_step_minutes: object,
 ) -> EstablishmentSettings:
     """Réglages saisis, validés dans l'ordre du formulaire ; ``supported_countries`` : codes
-    pris en charge ; ``regions`` : codes des régions par pays (France exclue). Lève
-    :class:`EstablishmentRuleError`."""
+    pris en charge ; ``regions`` : codes des régions par pays (France exclue) ;
+    ``time_step_minutes`` : pas de saisie, 30 ou 60. Lève :class:`EstablishmentRuleError`."""
     cleaned = clean_name(name)
     if country_code not in supported_countries:
         raise EstablishmentRuleError(Code.PAYS_NON_SUPPORTE, {"country_code": country_code})
@@ -101,11 +108,18 @@ def validate_settings(
             Code.SEUIL_HORS_BORNES,
             {"min_pct": OVERTIME_THRESHOLD_MIN_PCT, "max_pct": OVERTIME_THRESHOLD_MAX_PCT},
         )
+    if (
+        isinstance(time_step_minutes, bool)
+        or not isinstance(time_step_minutes, int)
+        or time_step_minutes not in TIME_STEPS
+    ):
+        raise EstablishmentRuleError(Code.PAS_HORAIRE_INVALIDE, {"allowed": list(TIME_STEPS)})
     return EstablishmentSettings(
         name=cleaned,
         country_code=country_code,
         holiday_zone=holiday_zone,
         overtime_threshold_pct=overtime_threshold_pct,
+        time_step_minutes=time_step_minutes,
     )
 
 

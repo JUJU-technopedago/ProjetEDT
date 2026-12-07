@@ -2,12 +2,13 @@
 
 Un professeur est disponible par défaut ; on saisit seulement les plages hebdomadaires où il
 ne peut jamais enseigner. Une plage : jour ISO (1 = lundi … 6 = samedi), début et fin en
-minutes entières depuis minuit, multiples du pas de saisie, entre 7 h et 22 h, fin après le
-début. Les plages saisies sont fusionnées quand elles se touchent ou se recouvrent, puis
-triées par jour, puis par début.
+minutes entières depuis minuit, multiples du pas de saisie de l'établissement (30 min ou
+1 h, story 2.9), entre 7 h et 22 h, fin après le début. Les plages saisies sont fusionnées
+quand elles se touchent ou se recouvrent, puis triées par jour, puis par début.
 
 Chaque refus est ``INDISPONIBILITE_INVALIDE`` avec ``params["field"]`` (champ fautif) et
-``params["index"]`` (rang de la plage fautive dans la saisie, à partir de 0).
+``params["index"]`` (rang de la plage fautive dans la saisie, à partir de 0) et
+``params["step_minutes"]`` (pas reçu).
 """
 
 from __future__ import annotations
@@ -19,8 +20,6 @@ from typing import Any
 from edt.domain.codes import Code
 from edt.domain.establishment import EstablishmentRuleError
 
-# Pas de saisie de la grille ; une story suivante le rendra réglable (30 min ou 1 h).
-UNAVAILABILITY_STEP_MINUTES = 30
 GRID_START_MINUTE = 7 * 60
 GRID_END_MINUTE = 22 * 60
 FIRST_WEEKDAY = 1
@@ -41,8 +40,8 @@ class UnavailabilitySlot:
     end_minute: int
 
 
-def _refuse(field: str, index: int | None) -> EstablishmentRuleError:
-    params: dict[str, Any] = {"field": field, "step_minutes": UNAVAILABILITY_STEP_MINUTES}
+def _refuse(field: str, index: int | None, step_minutes: int) -> EstablishmentRuleError:
+    params: dict[str, Any] = {"field": field, "step_minutes": step_minutes}
     if index is not None:
         params["index"] = index
     return EstablishmentRuleError(Code.INDISPONIBILITE_INVALIDE, params)
@@ -57,28 +56,28 @@ def _whole(value: object) -> int | None:
     return None
 
 
-def _minute(value: object, field: str, index: int) -> int:
+def _minute(value: object, field: str, index: int, step_minutes: int) -> int:
     minute = _whole(value)
     if (
         minute is None
         or not GRID_START_MINUTE <= minute <= GRID_END_MINUTE
-        or minute % UNAVAILABILITY_STEP_MINUTES
+        or minute % step_minutes
     ):
-        raise _refuse(field, index)
+        raise _refuse(field, index, step_minutes)
     return minute
 
 
-def _slot(value: object, index: int) -> UnavailabilitySlot:
+def _slot(value: object, index: int, step_minutes: int) -> UnavailabilitySlot:
     if not isinstance(value, list | tuple) or len(value) != 3:
-        raise _refuse(FIELD_UNAVAILABILITY, index)
+        raise _refuse(FIELD_UNAVAILABILITY, index, step_minutes)
     weekday_value, start_value, end_value = value
     weekday = _whole(weekday_value)
     if weekday is None or not FIRST_WEEKDAY <= weekday <= LAST_WEEKDAY:
-        raise _refuse(FIELD_WEEKDAY, index)
-    start = _minute(start_value, FIELD_START, index)
-    end = _minute(end_value, FIELD_END, index)
+        raise _refuse(FIELD_WEEKDAY, index, step_minutes)
+    start = _minute(start_value, FIELD_START, index, step_minutes)
+    end = _minute(end_value, FIELD_END, index, step_minutes)
     if end <= start:
-        raise _refuse(FIELD_END, index)
+        raise _refuse(FIELD_END, index, step_minutes)
     return UnavailabilitySlot(weekday, start, end)
 
 
@@ -98,11 +97,20 @@ def merge(slots: Iterable[UnavailabilitySlot]) -> tuple[UnavailabilitySlot, ...]
     return tuple(merged)
 
 
-def validate_unavailability(value: object) -> tuple[UnavailabilitySlot, ...]:
-    """Plages saisies ``(jour, début, fin)``, validées dans l'ordre puis fusionnées et
-    triées ; ``None`` = aucune. Lève :class:`EstablishmentRuleError`."""
+def aligned(slots: Iterable[UnavailabilitySlot], step_minutes: int) -> bool:
+    """Vrai si toutes les plages commencent et finissent sur un multiple du pas."""
+    return all(
+        slot.start_minute % step_minutes == 0 and slot.end_minute % step_minutes == 0
+        for slot in slots
+    )
+
+
+def validate_unavailability(value: object, step_minutes: int) -> tuple[UnavailabilitySlot, ...]:
+    """Plages saisies ``(jour, début, fin)``, validées dans l'ordre selon le pas de saisie
+    ``step_minutes`` de l'établissement, puis fusionnées et triées ; ``None`` = aucune.
+    Lève :class:`EstablishmentRuleError`."""
     if value is None:
         return ()
     if not isinstance(value, list | tuple):
-        raise _refuse(FIELD_UNAVAILABILITY, None)
-    return merge(_slot(item, index) for index, item in enumerate(value))
+        raise _refuse(FIELD_UNAVAILABILITY, None, step_minutes)
+    return merge(_slot(item, index, step_minutes) for index, item in enumerate(value))

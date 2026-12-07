@@ -18,6 +18,7 @@ from edt.application.establishments import (
     EstablishmentNotFoundError,
     EstablishmentRuleError,
     EstablishmentService,
+    TimeStepConflictError,
 )
 from edt.domain.codes import Code
 from edt.domain.establishment import (
@@ -55,11 +56,14 @@ class SettingsResponse(BaseModel):
     country_code: str | None
     holiday_zone: str | None
     overtime_threshold_pct: int
+    time_step_minutes: Literal[30, 60]
     has_logo: bool
 
 
 class SettingsRequest(BaseModel):
-    """Remplace nom, pays, zone et seuil. Les règles sont vérifiées par le serveur (codes 422)."""
+    """Remplace nom, pays, zone, seuil et pas de saisie. Les règles sont vérifiées par le
+    serveur (codes 422) ; passer à un pas que des plages existantes ne suivent pas est
+    refusé (``409 PAS_HORAIRE_INCOMPATIBLE``)."""
 
     name: str
     country_code: str | None
@@ -70,6 +74,11 @@ class SettingsRequest(BaseModel):
     overtime_threshold_pct: Annotated[
         Any, WithJsonSchema({"anyOf": [{"type": "number"}, {"type": "null"}]})
     ]
+    # Pas de saisie des horaires (story 2.9), requis : 30 ou 60, sinon
+    # ``PAS_HORAIRE_INVALIDE`` (même principe que le seuil : le domaine juge).
+    time_step_minutes: Annotated[
+        Any, WithJsonSchema({"anyOf": [{"type": "number"}, {"type": "null"}]})
+    ]
 
 
 def _settings(establishment: Establishment) -> SettingsResponse:
@@ -78,6 +87,7 @@ def _settings(establishment: Establishment) -> SettingsResponse:
         country_code=establishment.country_code,
         holiday_zone=establishment.holiday_zone,
         overtime_threshold_pct=establishment.overtime_threshold_pct,
+        time_step_minutes=establishment.time_step_minutes,
         has_logo=establishment.logo_version is not None,
     )
 
@@ -91,7 +101,7 @@ def get_settings(establishment: Active) -> SettingsResponse:
     "/settings",
     response_model=SettingsResponse,
     operation_id="update_establishment_settings",
-    responses={422: {"model": ErrorResponse}},
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
 )
 def update_settings(
     body: SettingsRequest, establishment: Active, service: Service
@@ -103,9 +113,12 @@ def update_settings(
             body.country_code,
             body.holiday_zone,
             body.overtime_threshold_pct,
+            body.time_step_minutes,
         )
     except EstablishmentRuleError as exc:
         raise _rule_error(exc) from None
+    except TimeStepConflictError as exc:
+        raise ApiError(409, Code.PAS_HORAIRE_INCOMPATIBLE, {"count": exc.count}) from None
     except EstablishmentNotFoundError:
         raise _not_found() from None
     return _settings(updated)

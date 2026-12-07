@@ -148,6 +148,7 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
         room_repository = SqlRoomRepository(session_factory)
         course_type_repository = SqlCourseTypeRepository(session_factory)
         teacher_repository = SqlTeacherRepository(session_factory)
+        establishment_repository = SqlEstablishmentRepository(session_factory)
         holiday_repository = SqlHolidayRepository(session_factory)
         holiday_sources = build_sources(holiday_transport)
         application.state.auth_service = AuthService(
@@ -159,7 +160,7 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
         )
         application.state.establishment_service = EstablishmentService(
             accounts=accounts,
-            establishments=SqlEstablishmentRepository(session_factory),
+            establishments=establishment_repository,
             clock=clock,
             logos=LogoImageConverter(),
             rooms=room_repository,
@@ -174,7 +175,7 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
             course_types=course_type_repository, clock=clock
         )
         application.state.teacher_service = TeacherService(
-            teachers=teacher_repository, clock=clock
+            teachers=teacher_repository, clock=clock, establishments=establishment_repository
         )
         application.state.holiday_service = HolidayService(
             holidays=holiday_repository,

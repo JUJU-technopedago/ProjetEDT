@@ -4,62 +4,65 @@ import { formatTimeRange, formatWeekday } from '@/lib/format'
 /**
  * Grille des indisponibilités récurrentes (story 2.5) : logique pure, sans règle métier.
  *
- * Lundi à samedi (jours ISO 1–6), de 7 h à 22 h, par cellules de `UNAVAILABILITY_STEP_MINUTES`.
- * Une cellule cochée (`true`) est indisponible. La SPA envoie les cellules cochées regroupées
- * en plages continues ; le serveur valide, fusionne et trie.
+ * Lundi à samedi (jours ISO 1–6), de 7 h à 22 h, par cellules du pas de saisie de
+ * l'établissement (`time_step_minutes` des réglages, 30 ou 60 min : story 2.9), passé en
+ * paramètre `step`. Une cellule cochée (`true`) est indisponible. La SPA envoie les cellules
+ * cochées regroupées en plages continues ; le serveur valide, fusionne et trie.
  */
 
-/** Pas de saisie, même constante que le serveur (une story suivante le rendra réglable). */
-export const UNAVAILABILITY_STEP_MINUTES = 30
 export const GRID_START_MINUTE = 7 * 60
 export const GRID_END_MINUTE = 22 * 60
 export const GRID_WEEKDAYS = [1, 2, 3, 4, 5, 6] as const
-export const GRID_ROWS = (GRID_END_MINUTE - GRID_START_MINUTE) / UNAVAILABILITY_STEP_MINUTES
+
+/** Nombre de lignes de la grille pour le pas `step` (30 lignes à 30 min, 15 à 1 h). */
+export const gridRows = (step: number) => (GRID_END_MINUTE - GRID_START_MINUTE) / step
 
 export type Slot = { weekday: number; start_minute: number; end_minute: number }
 
-/** Grille `[jour 0–5][ligne 0–29]` ; `true` = indisponible. */
+/** Grille `[jour 0–5][ligne]` ; `true` = indisponible. */
 export type Grid = readonly (readonly boolean[])[]
 
-/** Cellule : jour (0 = lundi … 5 = samedi) et ligne (0 = 7 h–7 h 30). */
+/** Cellule : jour (0 = lundi … 5 = samedi) et ligne (0 = première cellule après 7 h). */
 export type Cell = { day: number; row: number }
 
 /** Rectangle de cellules, bornes comprises. */
 export type Rect = { fromDay: number; toDay: number; fromRow: number; toRow: number }
 
-export const cellStart = (row: number) => GRID_START_MINUTE + row * UNAVAILABILITY_STEP_MINUTES
-export const cellEnd = (row: number) => cellStart(row + 1)
+export const cellStart = (row: number, step: number) => GRID_START_MINUTE + row * step
+export const cellEnd = (row: number, step: number) => cellStart(row + 1, step)
 
 /** Ligne qui commence à l'heure pleine (trait plus marqué). */
-export const isFullHour = (row: number) => cellStart(row) % 60 === 0
+export const isFullHour = (row: number, step: number) => cellStart(row, step) % 60 === 0
 
-export const emptyGrid = (): Grid => GRID_WEEKDAYS.map(() => Array<boolean>(GRID_ROWS).fill(false))
+export const emptyGrid = (step: number): Grid =>
+  GRID_WEEKDAYS.map(() => Array<boolean>(gridRows(step)).fill(false))
 
 /** Plages → cellules cochées (une cellule est cochée si elle recoupe une plage). */
-export function gridOf(slots: readonly Slot[]): Grid {
+export function gridOf(slots: readonly Slot[], step: number): Grid {
   return GRID_WEEKDAYS.map((weekday) =>
-    Array.from({ length: GRID_ROWS }, (_, row) =>
+    Array.from({ length: gridRows(step) }, (_, row) =>
       slots.some(
-        (slot) => slot.weekday === weekday && slot.start_minute < cellEnd(row) && slot.end_minute > cellStart(row),
+        (slot) =>
+          slot.weekday === weekday && slot.start_minute < cellEnd(row, step) && slot.end_minute > cellStart(row, step),
       ),
     ),
   )
 }
 
 /** Cellules cochées → plages continues, triées par jour puis début. */
-export function slotsOf(grid: Grid): Slot[] {
+export function slotsOf(grid: Grid, step: number): Slot[] {
   const slots: Slot[] = []
   grid.forEach((rows, day) => {
     let start: number | null = null
     rows.forEach((on, row) => {
       if (on && start === null) start = row
       if (!on && start !== null) {
-        slots.push({ weekday: GRID_WEEKDAYS[day], start_minute: cellStart(start), end_minute: cellStart(row) })
+        slots.push({ weekday: GRID_WEEKDAYS[day], start_minute: cellStart(start, step), end_minute: cellStart(row, step) })
         start = null
       }
     })
     if (start !== null) {
-      slots.push({ weekday: GRID_WEEKDAYS[day], start_minute: cellStart(start), end_minute: GRID_END_MINUTE })
+      slots.push({ weekday: GRID_WEEKDAYS[day], start_minute: cellStart(start, step), end_minute: GRID_END_MINUTE })
     }
   })
   return slots
@@ -93,14 +96,14 @@ export function toggleCell(grid: Grid, cell: Cell): Grid {
 /** Mardi à samedi reçoivent la colonne du lundi. */
 export const copyMonday = (grid: Grid): Grid => grid.map(() => [...grid[0]])
 
-/** Cellule voisine dans la direction d'une flèche, bornée à la grille ; `null` pour une autre touche. */
-export function moveCell(cell: Cell, key: string): Cell | null {
+/** Cellule voisine dans la direction d'une flèche, bornée à la grille de `rows` lignes ; `null` pour une autre touche. */
+export function moveCell(cell: Cell, key: string, rows: number): Cell | null {
   const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max)
   switch (key) {
     case 'ArrowUp':
-      return { ...cell, row: clamp(cell.row - 1, GRID_ROWS - 1) }
+      return { ...cell, row: clamp(cell.row - 1, rows - 1) }
     case 'ArrowDown':
-      return { ...cell, row: clamp(cell.row + 1, GRID_ROWS - 1) }
+      return { ...cell, row: clamp(cell.row + 1, rows - 1) }
     case 'ArrowLeft':
       return { ...cell, day: clamp(cell.day - 1, GRID_WEEKDAYS.length - 1) }
     case 'ArrowRight':
@@ -113,11 +116,12 @@ export function moveCell(cell: Cell, key: string): Cell | null {
 type Schedule = { weekdays: readonly number[]; start_minute: number; end_minute: number }
 
 /** Cellules recoupant un horaire de type de cours (hachurées en repère). */
-export function hatchedGrid(schedules: readonly Schedule[]): Grid {
+export function hatchedGrid(schedules: readonly Schedule[], step: number): Grid {
   return GRID_WEEKDAYS.map((weekday) =>
-    Array.from({ length: GRID_ROWS }, (_, row) =>
+    Array.from({ length: gridRows(step) }, (_, row) =>
       schedules.some(
-        (s) => s.weekdays.includes(weekday) && s.start_minute < cellEnd(row) && s.end_minute > cellStart(row),
+        (s) =>
+          s.weekdays.includes(weekday) && s.start_minute < cellEnd(row, step) && s.end_minute > cellStart(row, step),
       ),
     ),
   )
@@ -126,10 +130,10 @@ export function hatchedGrid(schedules: readonly Schedule[]): Grid {
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Nom accessible d'une cellule : « Mardi 9 h–9 h 30, indisponible » (« , horaire de cours » si hachurée). */
-export function cellLabel({ day, row }: Cell, on: boolean, hatched = false): string {
+export function cellLabel({ day, row }: Cell, step: number, on: boolean, hatched = false): string {
   const params = {
     day: capitalize(formatWeekday(GRID_WEEKDAYS[day])),
-    range: formatTimeRange(cellStart(row), cellEnd(row)),
+    range: formatTimeRange(cellStart(row, step), cellEnd(row, step)),
     state: on ? t('app.pages.establishment.unavailability.on') : t('app.pages.establishment.unavailability.off'),
   }
   return hatched

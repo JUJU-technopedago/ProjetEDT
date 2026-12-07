@@ -78,8 +78,8 @@ export function useSaveSettings(id: number) {
       if (data) return data
       throw new ApiRequestError(response.status, error)
     },
-    // Refus (422) affiché sous le champ par le formulaire ; seul l'échec réseau ou 5xx
-    // garde le Toast commun. La saisie n'est jamais vidée.
+    // Refus (422, ou 409 pour un pas de saisie incompatible) affiché sous le champ par le
+    // formulaire ; seul l'échec réseau ou 5xx garde le Toast commun. La saisie n'est jamais vidée.
     meta: { ownErrorMessage: true },
     onError: toastIfSaveFailed,
     onSuccess: refresh,
@@ -134,9 +134,13 @@ export function useRemoveLogo(id: number) {
   })
 }
 
-/** Code et paramètres d'un refus du serveur (`422 {code, params}`), sinon `null`. */
-export function refusal(error: unknown): { code: string; params: Record<string, string | number> } | null {
-  if (!(error instanceof ApiRequestError) || error.status !== 422 || !isApiError(error.body)) return null
+/** Code et paramètres d'un refus du serveur (`422 {code, params}`, ou un autre statut de
+ * `statuses`), sinon `null`. */
+export function refusal(
+  error: unknown,
+  statuses: readonly number[] = [422],
+): { code: string; params: Record<string, string | number> } | null {
+  if (!(error instanceof ApiRequestError) || !statuses.includes(error.status) || !isApiError(error.body)) return null
   const params = Object.fromEntries(
     Object.entries(error.body.params).filter(
       (entry): entry is [string, string | number] => typeof entry[1] === 'string' || typeof entry[1] === 'number',

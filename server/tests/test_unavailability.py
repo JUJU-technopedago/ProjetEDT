@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 from edt.domain.codes import Code
 from edt.domain.establishment import EstablishmentRuleError
 from edt.domain.unavailability import (
-    UNAVAILABILITY_STEP_MINUTES,
     UnavailabilitySlot,
+    aligned,
     merge,
     validate_unavailability,
 )
@@ -69,13 +69,24 @@ def _mise_a_jour(database_path: Path, teacher_id: int) -> tuple:
 # --- Domaine ---------------------------------------------------------------------------
 
 
-def test_pas_unique() -> None:
-    assert UNAVAILABILITY_STEP_MINUTES == 30
+def test_alignement_sur_le_pas() -> None:
+    plages = (UnavailabilitySlot(2, 540, 600), UnavailabilitySlot(3, 570, 660))
+    assert aligned(plages, 30)
+    assert not aligned(plages, 60)
+    assert aligned(plages[:1], 60)
+    assert aligned((), 60)
+
+
+def test_pas_d_une_heure_refuse_la_demi_heure() -> None:
+    assert validate_unavailability([(2, 540, 600)], 60) == (UnavailabilitySlot(2, 540, 600),)
+    with pytest.raises(EstablishmentRuleError) as exc:
+        validate_unavailability([(2, 540, 600), (3, 540, 630)], 60)
+    assert exc.value.params == {"field": "end_minute", "index": 1, "step_minutes": 60}
 
 
 def test_fusion_des_plages_qui_se_touchent_ou_se_recouvrent() -> None:
     plages = validate_unavailability(
-        [(4, 840, 960), (2, 600, 720), (2, 540, 600), (2, 660, 690), (1, 420, 450)]
+        [(4, 840, 960), (2, 600, 720), (2, 540, 600), (2, 660, 690), (1, 420, 450)], 30
     )
     assert plages == (
         UnavailabilitySlot(1, 420, 450),
@@ -92,12 +103,12 @@ def test_fusion_jamais_entre_deux_jours() -> None:
 
 
 def test_bornes_acceptees() -> None:
-    assert validate_unavailability([(1, 420, 1320), (6, 450.0, 480)]) == (
+    assert validate_unavailability([(1, 420, 1320), (6, 450.0, 480)], 30) == (
         UnavailabilitySlot(1, 420, 1320),
         UnavailabilitySlot(6, 450, 480),
     )
-    assert validate_unavailability([]) == ()
-    assert validate_unavailability(None) == ()
+    assert validate_unavailability([], 30) == ()
+    assert validate_unavailability(None, 30) == ()
 
 
 @pytest.mark.parametrize(
@@ -120,7 +131,7 @@ def test_bornes_acceptees() -> None:
 )
 def test_regles_du_domaine(plages: list, field: str, index: int) -> None:
     with pytest.raises(EstablishmentRuleError) as exc:
-        validate_unavailability(plages)
+        validate_unavailability(plages, 30)
     assert exc.value.code is Code.INDISPONIBILITE_INVALIDE
     assert exc.value.params["field"] == field
     assert exc.value.params["index"] == index

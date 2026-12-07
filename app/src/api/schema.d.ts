@@ -956,7 +956,9 @@ export interface components {
         };
         /**
          * SettingsRequest
-         * @description Remplace nom, pays, zone et seuil. Les règles sont vérifiées par le serveur (codes 422).
+         * @description Remplace nom, pays, zone, seuil et pas de saisie. Les règles sont vérifiées par le
+         *     serveur (codes 422) ; passer à un pas que des plages existantes ne suivent pas est
+         *     refusé (``409 PAS_HORAIRE_INCOMPATIBLE``).
          */
         SettingsRequest: {
             /** Country Code */
@@ -967,6 +969,8 @@ export interface components {
             name: string;
             /** Overtime Threshold Pct */
             overtime_threshold_pct: number | null;
+            /** Time Step Minutes */
+            time_step_minutes: number | null;
         };
         /**
          * SettingsResponse
@@ -983,6 +987,11 @@ export interface components {
             name: string;
             /** Overtime Threshold Pct */
             overtime_threshold_pct: number;
+            /**
+             * Time Step Minutes
+             * @enum {integer}
+             */
+            time_step_minutes: 30 | 60;
         };
         /**
          * TabStatusResponse
@@ -3108,6 +3117,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { t } from '@/i18n'
 import { useCourseTypes } from './course-types-api'
+import { useSettings } from './establishment-api'
 import { type Teacher, toastRefusal, useTeacherMutations } from './teachers-api'
 import { UnavailabilityGrid } from './UnavailabilityGrid'
 import { type Grid, copyMonday, emptyGrid, gridOf, hatchedGrid, sameGrid, slotsOf } from './unavailability'
@@ -50,7 +51,8 @@ function Legend() {
  * `Sheet` « Indisponibilités de {display_name} » : grille de la semaine, enregistrée
  * explicitement (toutes les plages du professeur remplacées d'un coup, sans « Annuler »).
  * « Copier le lundi » et « Tout effacer » n'agissent que sur la saisie. Fermer avec des
- * modifications non enregistrées demande confirmation (`AlertDialog`).
+ * modifications non enregistrées demande confirmation (`AlertDialog`). La grille suit le pas
+ * de saisie des réglages de l'établissement (story 2.9) ; elle attend que ce pas soit lu.
  */
 export function UnavailabilitySheet({
   establishmentId,
@@ -61,12 +63,47 @@ export function UnavailabilitySheet({
   teacher: Teacher
   onClose: () => void
 }) {
-  const saved = useMemo(() => gridOf(teacher.weekly_unavailability), [teacher.weekly_unavailability])
+  const settings = useSettings(establishmentId)
+  const step = settings.data?.time_step_minutes
+  return step === undefined ? (
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <SheetContent>
+        <SheetHeader className="pr-10">
+          <SheetTitle>{t('app.pages.establishment.unavailability.title', { name: teacher.display_name })}</SheetTitle>
+          <SheetDescription>
+            {settings.isError ? t('app.pages.establishment.unavailable') : t('app.pages.establishment.loading')}
+          </SheetDescription>
+        </SheetHeader>
+      </SheetContent>
+    </Sheet>
+  ) : (
+    // Pas changé ailleurs pendant la saisie : grille recréée avec le nouveau nombre de lignes.
+    <UnavailabilityEditor key={step} establishmentId={establishmentId} teacher={teacher} step={step} onClose={onClose} />
+  )
+}
+
+function UnavailabilityEditor({
+  establishmentId,
+  teacher,
+  step,
+  onClose,
+}: {
+  establishmentId: number
+  teacher: Teacher
+  step: number
+  onClose: () => void
+}) {
+  const saved = useMemo(() => gridOf(teacher.weekly_unavailability, step), [teacher.weekly_unavailability, step])
   const [grid, setGrid] = useState<Grid>(saved)
   const [confirming, setConfirming] = useState(false)
   const gesture = useRef(false)
   const courseTypes = useCourseTypes(establishmentId)
-  const hatched = useMemo(() => hatchedGrid(courseTypes.data ?? []), [courseTypes.data])
+  const hatched = useMemo(() => hatchedGrid(courseTypes.data ?? [], step), [courseTypes.data, step])
   const { replaceUnavailability } = useTeacherMutations(establishmentId)
   const dirty = !sameGrid(grid, saved)
 
@@ -77,7 +114,7 @@ export function UnavailabilitySheet({
 
   function save() {
     replaceUnavailability.mutate(
-      { teacherId: teacher.id, slots: slotsOf(grid) },
+      { teacherId: teacher.id, slots: slotsOf(grid, step) },
       {
         onSuccess: (updated) => {
           toast(t('app.pages.establishment.unavailability.saved', { name: updated.display_name }))
@@ -111,11 +148,12 @@ export function UnavailabilitySheet({
             <Button type="button" variant="outline" size="sm" onClick={() => setGrid(copyMonday(grid))}>
               {t('app.pages.establishment.unavailability.copyMonday')}
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setGrid(emptyGrid())}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setGrid(emptyGrid(step))}>
               {t('app.pages.establishment.unavailability.clear')}
             </Button>
           </div>
           <UnavailabilityGrid
+            step={step}
             value={grid}
             onChange={setGrid}
             hatched={hatched}

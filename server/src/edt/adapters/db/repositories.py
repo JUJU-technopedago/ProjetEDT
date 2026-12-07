@@ -24,7 +24,7 @@ from edt.adapters.db.models import (
     WeeklyUnavailabilityRow,
 )
 from edt.domain.course_types import CourseTypeFields
-from edt.domain.establishment import EstablishmentSettings
+from edt.domain.establishment import DEFAULT_TIME_STEP_MINUTES, EstablishmentSettings
 from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
 from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.unavailability import UnavailabilitySlot
@@ -146,6 +146,7 @@ def _establishment(row: EstablishmentRow, has_logo: bool) -> Establishment:
         country_code=row.country_code,
         holiday_zone=row.holiday_zone,
         overtime_threshold_pct=row.overtime_threshold_pct,
+        time_step_minutes=row.time_step_minutes,
         # Change à chaque envoi du logo (``updated_at`` est réécrit à chaque modification).
         logo_version=f"{row.updated_at:%Y%m%d%H%M%S%f}" if has_logo else None,
     )
@@ -158,7 +159,11 @@ class SqlEstablishmentRepository:
     def add(self, name: str, created_at: datetime) -> Establishment:
         with self._sf.begin() as s:
             row = EstablishmentRow(
-                name=name, created_at=created_at, updated_at=created_at, overtime_threshold_pct=0
+                name=name,
+                created_at=created_at,
+                updated_at=created_at,
+                overtime_threshold_pct=0,
+                time_step_minutes=DEFAULT_TIME_STEP_MINUTES,
             )
             s.add(row)
             s.flush()
@@ -247,6 +252,7 @@ class SqlEstablishmentRepository:
                     country_code=settings.country_code,
                     holiday_zone=settings.holiday_zone,
                     overtime_threshold_pct=settings.overtime_threshold_pct,
+                    time_step_minutes=settings.time_step_minutes,
                     updated_at=updated_at,
                 )
             )

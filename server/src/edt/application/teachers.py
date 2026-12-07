@@ -75,7 +75,7 @@ class TeacherService:
         self,
         teachers: TeacherRepository,
         clock: Clock,
-        establishments: EstablishmentRepository | None = None,
+        establishments: EstablishmentRepository,
     ) -> None:
         self._teachers = teachers
         self._clock = clock
@@ -125,8 +125,12 @@ class TeacherService:
         """Remplace toutes les indisponibilités récurrentes d'un professeur actif par
         ``slots`` (``(jour, début, fin)``), validées, fusionnées et triées par le domaine.
         Lève :class:`EstablishmentRuleError` ou :class:`TeacherNotFoundError` (professeur
-        inconnu, d'un autre établissement ou archivé)."""
-        merged = validate_unavailability(slots)
+        inconnu, d'un autre établissement ou archivé). Les plages suivent le pas de saisie
+        de l'établissement (story 2.9)."""
+        establishment = self._establishments.get(establishment_id)
+        if establishment is None:
+            raise TeacherNotFoundError(teacher_id)
+        merged = validate_unavailability(slots, establishment.time_step_minutes)
         teacher = self._teachers.replace_unavailability(
             establishment_id, teacher_id, merged, self._clock.now()
         )
@@ -165,7 +169,7 @@ class TeacherService:
     # --- Exploitation (CLI) -----------------------------------------------
 
     def _require_establishment(self, establishment_id: int) -> None:
-        if self._establishments is None or self._establishments.get(establishment_id) is None:
+        if self._establishments.get(establishment_id) is None:
             raise UnknownEstablishmentError(establishment_id)
 
     def list_for_operator(self, establishment_id: int) -> list[NamedTeacher]:

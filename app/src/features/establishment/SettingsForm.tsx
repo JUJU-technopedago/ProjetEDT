@@ -6,11 +6,14 @@ import { t } from '@/i18n'
 import { formatCountry } from '@/lib/format'
 import { type Country, type Settings, codeText, refusal, useSaveSettings } from './establishment-api'
 
+type TimeStep = Settings['time_step_minutes']
+
 type Draft = {
   name: string
   country: string | null
   zone: string | null
   threshold: string
+  timeStep: TimeStep
 }
 
 type Field = keyof Draft
@@ -21,7 +24,15 @@ const FIELD_OF_CODE: Record<string, Field> = {
   PAYS_NON_SUPPORTE: 'country',
   ZONE_INVALIDE: 'zone',
   SEUIL_HORS_BORNES: 'threshold',
+  PAS_HORAIRE_INVALIDE: 'timeStep',
+  PAS_HORAIRE_INCOMPATIBLE: 'timeStep',
 }
+
+/** Pas de saisie des horaires proposés (story 2.9) et leur libellé. */
+const TIME_STEPS: readonly { value: TimeStep; label: string }[] = [
+  { value: 30, label: 'app.pages.establishment.settings.timeStep30' },
+  { value: 60, label: 'app.pages.establishment.settings.timeStep60' },
+]
 
 const FRANCE = 'FR'
 
@@ -51,6 +62,7 @@ function draftOf(settings: Settings): Draft {
     country: settings.country_code,
     zone: settings.holiday_zone,
     threshold: String(settings.overtime_threshold_pct),
+    timeStep: settings.time_step_minutes,
   }
 }
 
@@ -99,7 +111,7 @@ function FormField({
 }
 
 /**
- * Onglet Réglages : nom, pays, zone (France) ou région (pays qui en a), seuil ; « Enregistrer », seul bouton
+ * Onglet Réglages : nom, pays, zone (France) ou région (pays qui en a), seuil, pas de saisie des horaires ; « Enregistrer », seul bouton
  * principal, actif dès qu'une valeur change. Un refus s'écrit sous son champ, la saisie
  * reste en place ; un succès rafraîchit la marque, la liste et les onglets.
  */
@@ -152,7 +164,8 @@ export function SettingsForm({
     draft.name !== saved.name ||
     draft.country !== saved.country ||
     (hasZoneField && draft.zone !== saved.zone) ||
-    draft.threshold !== saved.threshold
+    draft.threshold !== saved.threshold ||
+    draft.timeStep !== saved.timeStep
   if (settings !== source) {
     setSource(settings)
     if (!changed) {
@@ -163,7 +176,8 @@ export function SettingsForm({
   }
   // Pas d'enregistrement sans pays : un établissement non réglé le choisit d'abord.
   const canSave = changed && draft.country !== null
-  const failure = refusal(save.error)
+  // 409 : passage à 1 h refusé (des plages sont à la demi-heure), écrit sous le champ.
+  const failure = refusal(save.error, [409, 422])
   const errorField = failure ? FIELD_OF_CODE[failure.code] : undefined
   const errorText = failure ? codeText(failure.code, failure.params) : undefined
   const errorFor = (field: Field) => (errorField === field ? errorText : undefined)
@@ -183,6 +197,7 @@ export function SettingsForm({
         country_code: draft.country,
         holiday_zone: hasZoneField ? draft.zone : null,
         overtime_threshold_pct: thresholdValue(draft.threshold),
+        time_step_minutes: draft.timeStep,
       },
       {
         onSuccess: (data) => {
@@ -282,6 +297,37 @@ export function SettingsForm({
           </span>
         )}
       </FormField>
+      <fieldset
+        className="flex flex-col gap-1"
+        aria-describedby={[`${id}-timeStep-hint`, errorFor('timeStep') ? `${id}-timeStep-error` : null]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <legend className="typo-label font-medium">{t('app.pages.establishment.settings.timeStep')}</legend>
+        <div className="flex gap-4">
+          {TIME_STEPS.map((option) => (
+            <label key={option.value} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`${id}-timeStep`}
+                value={option.value}
+                checked={draft.timeStep === option.value}
+                onChange={() => update({ timeStep: option.value })}
+                aria-invalid={errorFor('timeStep') ? true : undefined}
+              />
+              {t(option.label)}
+            </label>
+          ))}
+        </div>
+        <p id={`${id}-timeStep-hint`} className="typo-label text-muted-foreground">
+          {t('app.pages.establishment.settings.timeStepHint')}
+        </p>
+        {errorFor('timeStep') && (
+          <p id={`${id}-timeStep-error`} role="alert" className="typo-label text-destructive">
+            {errorFor('timeStep')}
+          </p>
+        )}
+      </fieldset>
       {failure && !errorField && (
         <p role="alert" className="typo-label text-destructive">
           {errorText}

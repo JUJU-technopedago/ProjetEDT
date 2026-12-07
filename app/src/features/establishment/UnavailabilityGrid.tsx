@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { formatTime, formatWeekday } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import {
-  GRID_ROWS,
   GRID_WEEKDAYS,
   type Cell,
   type Grid,
   cellLabel,
   cellStart,
   fillRect,
+  gridRows,
   inRect,
   isFullHour,
   moveCell,
@@ -29,7 +29,9 @@ const HATCH_ON: CSSProperties = {
 const sameCell = (a: Cell, b: Cell) => a.day === b.day && a.row === b.row
 
 /**
- * Grille de la semaine (lundi–samedi, 7 h–22 h) : cellule cochée = indisponible.
+ * Grille de la semaine (lundi–samedi, 7 h–22 h) : cellule cochée = indisponible. Une ligne
+ * par pas de saisie `step` de l'établissement (30 lignes à 30 min, 15 à 1 h) ; `value` et
+ * `hatched` ont ce nombre de lignes.
  *
  * Souris : glisser dessine un rectangle dont toutes les cellules prennent l'inverse de la
  * cellule de départ ; aperçu pendant le geste, appliqué au relâchement, `Échap` l'abandonne.
@@ -41,12 +43,14 @@ const sameCell = (a: Cell, b: Cell) => a.day === b.day && a.row === b.row
  * alors, pas au panneau qui contient la grille.
  */
 export function UnavailabilityGrid({
+  step,
   value,
   onChange,
   hatched,
   label,
   onGestureChange,
 }: {
+  step: number
   value: Grid
   onChange: (grid: Grid) => void
   hatched?: Grid
@@ -139,7 +143,7 @@ export function UnavailabilityGrid({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
-    const next = moveCell(active, event.key)
+    const next = moveCell(active, event.key, gridRows(step))
     if (next) {
       event.preventDefault()
       setAnchor(event.shiftKey ? (anchor ?? active) : null)
@@ -184,10 +188,14 @@ export function UnavailabilityGrid({
         </tr>
       </thead>
       <tbody>
-        {Array.from({ length: GRID_ROWS }, (_, row) => (
+        {Array.from({ length: gridRows(step) }, (_, row) => (
           <tr key={row}>
             <th scope="row" className="pr-1 text-right align-top typo-label leading-none text-muted-foreground">
-              {isFullHour(row) ? formatTime(cellStart(row)) : <span className="sr-only">{formatTime(cellStart(row))}</span>}
+              {isFullHour(row, step) ? (
+                formatTime(cellStart(row, step))
+              ) : (
+                <span className="sr-only">{formatTime(cellStart(row, step))}</span>
+              )}
             </th>
             {GRID_WEEKDAYS.map((_weekday, day) => {
               const cell = { day, row }
@@ -203,7 +211,7 @@ export function UnavailabilityGrid({
                   data-row={row}
                   data-preview={previewed || undefined}
                   tabIndex={sameCell(cell, active) ? 0 : -1}
-                  aria-label={cellLabel(cell, on, isHatched)}
+                  aria-label={cellLabel(cell, step, on, isHatched)}
                   aria-selected={selected}
                   onPointerDown={(event) => handlePointerDown(cell, event)}
                   onPointerEnter={() => handlePointerEnter(cell)}
@@ -213,7 +221,7 @@ export function UnavailabilityGrid({
                   className={cn(
                     'h-5 cursor-pointer touch-none border border-unavailability-cell-border p-0 outline-none',
                     'focus-visible:ring-2 focus-visible:ring-active-cell-ring focus-visible:ring-inset',
-                    isFullHour(row) && 'border-t-2 border-t-foreground/60',
+                    isFullHour(row, step) && 'border-t-2 border-t-foreground/60',
                     on
                       ? 'unavailability-cell-on bg-unavailability-cell'
                       : 'unavailability-cell-off bg-background',

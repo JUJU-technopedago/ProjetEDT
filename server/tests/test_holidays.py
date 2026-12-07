@@ -117,6 +117,7 @@ def _regler(client: TestClient, pays: str, zone: str | None = None, eid: int = 1
             "country_code": pays,
             "holiday_zone": zone,
             "overtime_threshold_pct": 0,
+            "time_step_minutes": 30,
         },
     )
     assert response.status_code == 200, response.text
@@ -1208,6 +1209,7 @@ def test_ville_refusee(lyon: TestClient) -> None:  # noqa: F811
             "country_code": "DE",
             "holiday_zone": "Augsburg",
             "overtime_threshold_pct": 0,
+            "time_step_minutes": 30,
         },
     )
 
@@ -1275,7 +1277,13 @@ def test_pays_sans_region(auth_client: TestClient) -> None:
 def test_region_inconnue(lyon: TestClient, pays: str, zone: str) -> None:  # noqa: F811
     response = lyon.put(
         "/api/establishments/1/settings",
-        json={"name": "A", "country_code": pays, "holiday_zone": zone, "overtime_threshold_pct": 0},
+        json={
+            "name": "A",
+            "country_code": pays,
+            "holiday_zone": zone,
+            "overtime_threshold_pct": 0,
+            "time_step_minutes": 30,
+        },
     )
 
     assert response.status_code == 422, response.text

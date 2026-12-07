@@ -45,7 +45,11 @@ const shortName = (t: Teacher) => `${t.first_name} ${t.last_name[0]}.`
 /** Serveur simulé des professeurs de l'établissement 1 (indisponibilités et horaires de cours compris). */
 function fakeTeachers(
   initial: State[] = [],
-  { slots = {}, courseTypes = [] }: { slots?: Record<number, Slot[]>; courseTypes?: Schedule[] } = {},
+  {
+    slots = {},
+    courseTypes = [],
+    timeStep = 30,
+  }: { slots?: Record<number, Slot[]>; courseTypes?: Schedule[]; timeStep?: 30 | 60 } = {},
 ) {
   const state = {
     teachers: initial.map((s, index) => ({ ...s, id: index + 1 })) as Teacher[],
@@ -67,6 +71,16 @@ function fakeTeachers(
     const request = input as Request
     const url = new URL(request.url)
     const path = url.pathname
+    if (request.method === 'GET' && path === '/api/establishments/1/settings') {
+      return json(200, {
+        name: 'Alliance de Lyon',
+        country_code: 'FR',
+        holiday_zone: 'metropole',
+        overtime_threshold_pct: 0,
+        time_step_minutes: timeStep,
+        has_logo: false,
+      })
+    }
     if (request.method === 'GET' && path === '/api/establishments/1/course-types') {
       return json(
         200,
@@ -451,6 +465,8 @@ describe('indisponibilités récurrentes', () => {
 
     expect(await screen.findByText('Toujours disponible')).toBeTruthy()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
     expect(sheet()).toBeTruthy()
 
     // Une seule tabulation entre dans la grille, après les deux actions.
@@ -504,6 +520,8 @@ describe('indisponibilités récurrentes', () => {
     const user = userEvent.setup()
     renderPanel()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
     await user.click(gridCell('Mercredi 8 h–8 h 30'))
     expect(isOn('Mercredi 8 h–8 h 30')).toBe(true)
 
@@ -529,6 +547,8 @@ describe('indisponibilités récurrentes', () => {
     const user = userEvent.setup()
     renderPanel()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
     const save = within(sheet()).getByRole('button', { name: 'Enregistrer' })
     // Sans modification, rien à enregistrer.
     expect((save as HTMLButtonElement).disabled).toBe(true)
@@ -553,6 +573,8 @@ describe('indisponibilités récurrentes', () => {
     const user = userEvent.setup()
     renderPanel()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
     gridCell('Lundi 7 h–7 h 30').focus()
 
     await user.keyboard('{Shift>}{ArrowDown}{ArrowRight}{/Shift}')
@@ -569,6 +591,8 @@ describe('indisponibilités récurrentes', () => {
     const user = userEvent.setup()
     renderPanel()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
 
     await user.keyboard('{Escape}')
 
@@ -581,6 +605,8 @@ describe('indisponibilités récurrentes', () => {
     const user = userEvent.setup()
     renderPanel()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
 
     await user.pointer([
       { keys: '[MouseLeft>]', target: gridCell('Lundi 9 h–9 h 30') },
@@ -599,6 +625,8 @@ describe('indisponibilités récurrentes', () => {
     const user = userEvent.setup()
     renderPanel()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
 
     await user.click(within(sheet()).getByRole('button', { name: 'Copier le lundi sur toute la semaine' }))
     expect(isOn('Samedi 7 h 30–8 h')).toBe(true)
@@ -613,6 +641,8 @@ describe('indisponibilités récurrentes', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
     await user.click(within(sheet()).getByRole('button', { name: 'Tout effacer' }))
     expect(isOn('Lundi 7 h–7 h 30')).toBe(false)
     await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }))
@@ -627,6 +657,8 @@ describe('indisponibilités récurrentes', () => {
     const user = userEvent.setup()
     renderPanel()
     await user.click(await openButton())
+    // La grille attend le pas de saisie des réglages.
+    await within(sheet()).findByRole('grid')
 
     await waitFor(() =>
       expect(gridCell('Mardi 9 h–9 h 30').getAttribute('aria-label')).toBe(
@@ -636,6 +668,31 @@ describe('indisponibilités récurrentes', () => {
     expect(gridCell('Jeudi 9 h 30–10 h').className).toContain('unavailability-cell-hatched')
     expect(gridCell('Mardi 10 h–10 h 30').className).not.toContain('unavailability-cell-hatched')
     expect(gridCell('Lundi 9 h–9 h 30').className).not.toContain('unavailability-cell-hatched')
+  })
+
+  it('établissement réglé à 1 h : quinze lignes (7 h–8 h … 21 h–22 h), plages envoyées sur l’heure', async () => {
+    const server = fakeTeachers([SOPHIE], { timeStep: 60 })
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await openButton())
+    await within(sheet()).findByRole('grid')
+
+    expect(within(sheet()).getAllByRole('gridcell')).toHaveLength(90)
+    expect(gridCell('Lundi 7 h–8 h')).toBeTruthy()
+    expect(gridCell('Samedi 21 h–22 h')).toBeTruthy()
+    gridCell('Mardi 9 h–10 h').focus()
+    await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift} ')
+    await user.click(within(sheet()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() =>
+      expect(server.calls).toEqual([
+        {
+          method: 'PUT',
+          path: `${TEACHERS}/1/unavailability`,
+          body: { weekly_unavailability: [{ weekday: 2, start_minute: 540, end_minute: 720 }] },
+        },
+      ]),
+    )
   })
 
   it('archivés : résumé en lecture seule, sans bouton', async () => {

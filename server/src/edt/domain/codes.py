@@ -80,6 +80,11 @@ class Code(StrEnum):
     DATE_FERIE_OCCUPEE = "DATE_FERIE_OCCUPEE"
     ONGLET_JOURS_FERIES_FAIT = "ONGLET_JOURS_FERIES_FAIT"
 
+    # Story 2.9 : pas de saisie des horaires (30 min ou 1 h).
+    PAS_HORAIRE_INVALIDE = "PAS_HORAIRE_INVALIDE"
+    # Passage à 1 h refusé : ``params.count`` professeurs ont une plage à la demi-heure.
+    PAS_HORAIRE_INCOMPATIBLE = "PAS_HORAIRE_INCOMPATIBLE"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

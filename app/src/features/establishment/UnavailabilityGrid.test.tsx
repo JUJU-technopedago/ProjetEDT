@@ -9,15 +9,16 @@ type Slot = { weekday: number; start_minute: number; end_minute: number }
 const slot = (weekday: number, start_minute: number, end_minute: number): Slot => ({ weekday, start_minute, end_minute })
 
 /** Grille avec son état ; `changes` reçoit chaque grille transmise par `onChange`. */
-function renderGrid(initial: Slot[] = [], { hatched }: { hatched?: Grid } = {}) {
+function renderGrid(initial: Slot[] = [], { hatched, step = 30 }: { hatched?: Grid; step?: number } = {}) {
   const changes = vi.fn<(grid: Grid) => void>()
   const gestures = vi.fn<(active: boolean) => void>()
   function Harness() {
-    const [grid, setGrid] = useState<Grid>(initial.length ? gridOf(initial) : emptyGrid())
+    const [grid, setGrid] = useState<Grid>(initial.length ? gridOf(initial, step) : emptyGrid(step))
     return (
       <>
         <button type="button">avant</button>
         <UnavailabilityGrid
+          step={step}
           value={grid}
           onChange={(next) => {
             changes(next)
@@ -32,7 +33,7 @@ function renderGrid(initial: Slot[] = [], { hatched }: { hatched?: Grid } = {}) 
     )
   }
   render(<Harness />)
-  const last = () => slotsOf(changes.mock.lastCall?.[0] ?? emptyGrid())
+  const last = () => slotsOf(changes.mock.lastCall?.[0] ?? emptyGrid(step), step)
   return { changes, gestures, last }
 }
 
@@ -56,6 +57,24 @@ describe('UnavailabilityGrid', () => {
       'ven.',
       'sam.',
     ])
+  })
+
+  it('pas de 1 h : quinze lignes (7 h–8 h … 21 h–22 h), un glisser envoie des plages sur l’heure', async () => {
+    const { last } = renderGrid([], { step: 60 })
+    const user = userEvent.setup()
+
+    expect(screen.getAllByRole('gridcell')).toHaveLength(90)
+    expect(cell('Lundi 7 h–8 h').getAttribute('aria-label')).toBe('Lundi 7 h–8 h, disponible')
+    expect(cell('Samedi 21 h–22 h')).toBeTruthy()
+    expect(screen.queryByRole('gridcell', { name: /^Lundi 9 h–9 h 30, / })).toBeNull()
+
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: cell('Lundi 9 h–10 h') },
+      { target: cell('Mardi 11 h–12 h') },
+      { keys: '[/MouseLeft]', target: cell('Mardi 11 h–12 h') },
+    ])
+
+    expect(last()).toEqual([slot(1, 540, 720), slot(2, 540, 720)])
   })
 
   it('heures pleines : trait plus marqué', () => {
@@ -272,11 +291,11 @@ describe('UnavailabilityGrid', () => {
 
     await user.keyboard('{Shift>}{ArrowDown}{/Shift}{ArrowRight} ')
 
-    expect(slotsOf(changes.mock.lastCall![0])).toEqual([slot(2, 450, 480)])
+    expect(slotsOf(changes.mock.lastCall![0], 30)).toEqual([slot(2, 450, 480)])
   })
 
   it('hachures des horaires de cours, nommées « horaire de cours »', () => {
-    renderGrid([slot(2, 540, 570)], { hatched: hatchedGrid([{ weekdays: [2], start_minute: 540, end_minute: 600 }]) })
+    renderGrid([slot(2, 540, 570)], { hatched: hatchedGrid([{ weekdays: [2], start_minute: 540, end_minute: 600 }], 30) })
 
     expect(cell('Mardi 9 h–9 h 30').getAttribute('aria-label')).toBe('Mardi 9 h–9 h 30, indisponible, horaire de cours')
     expect(cell('Mardi 9 h–9 h 30').className).toContain('unavailability-cell-hatched')

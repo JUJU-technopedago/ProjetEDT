@@ -41,6 +41,10 @@
           "regionNone": "Aucune région",
           "threshold": "Seuil de dépassement (%)",
           "thresholdHint": "Pourcentage du volume habituel qu'un professeur peut dépasser.",
+          "timeStep": "Pas de saisie des horaires",
+          "timeStepHint": "Pas des grilles d'indisponibilités.",
+          "timeStep30": "30 min",
+          "timeStep60": "1 h",
           "save": "Enregistrer",
           "saving": "Enregistrement…",
           "saved": "Réglages enregistrés."
@@ -341,6 +345,8 @@
     "DATE_FERIE_INVALIDE": "Le jour corrigé doit rester en {year}.",
     "DATE_FERIE_OCCUPEE": "Un autre jour férié tombe déjà ce jour-là.",
     "ONGLET_JOURS_FERIES_FAIT": "{count, plural, one {# jour férié} other {# jours fériés}} en {year}",
+    "PAS_HORAIRE_INVALIDE": "Choisir un pas de 30 min ou de 1 h.",
+    "PAS_HORAIRE_INCOMPATIBLE": "Passage à 1 h impossible : {count, plural, one {# professeur a} other {# professeurs ont}} une indisponibilité à la demi-heure (archivés compris). Corriger d'abord leurs grilles.",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

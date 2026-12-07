@@ -12,6 +12,7 @@ type Settings = {
   country_code: string | null
   holiday_zone: string | null
   overtime_threshold_pct: number
+  time_step_minutes: number
   has_logo: boolean
 }
 
@@ -48,12 +49,13 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
       country_code: configured ? 'FR' : null,
       holiday_zone: configured ? 'metropole' : null,
       overtime_threshold_pct: 0,
+      time_step_minutes: 30,
       has_logo: logo,
     } as Settings,
     logoVersion: logo ? 'v1' : null,
     revoked: false,
-    /** Refus (422) renvoyé au prochain enregistrement, puis oublié. */
-    refuse: null as { code: string; params?: Record<string, unknown> } | null,
+    /** Refus (422 par défaut) renvoyé au prochain enregistrement, puis oublié. */
+    refuse: null as { code: string; params?: Record<string, unknown>; status?: number } | null,
     puts: [] as unknown[],
     uploads: [] as { type: string | null; size: number }[],
     rooms: [] as { id: number; name: string }[],
@@ -141,9 +143,9 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
       const body = (await request.json()) as Settings
       state.puts.push(body)
       if (state.refuse) {
-        const { code, params = {} } = state.refuse
+        const { code, params = {}, status = 422 } = state.refuse
         state.refuse = null
-        return json(422, { code, params, details: [] })
+        return json(status, { code, params, details: [] })
       }
       if (typeof body.overtime_threshold_pct !== 'number' || body.overtime_threshold_pct > 100) {
         return json(422, { code: 'SEUIL_HORS_BORNES', params: { min_pct: 0, max_pct: 100 }, details: [] })
@@ -387,6 +389,7 @@ describe('formulaire Réglages', () => {
         country_code: 'FR',
         holiday_zone: 'metropole',
         overtime_threshold_pct: 10,
+        time_step_minutes: 30,
       },
     ])
     expect(
@@ -519,6 +522,49 @@ describe('formulaire Réglages', () => {
     expect(threshold.getAttribute('aria-describedby')).toContain(screen.getByText(message).id)
     expect((threshold as HTMLInputElement).value).toBe('101')
     // Toujours modifié : « Enregistrer » reste actif.
+    expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(false)
+  })
+})
+
+describe('formulaire Réglages : pas de saisie des horaires', () => {
+  it('deux options, 30 min par défaut ; passer à 1 h est envoyé', async () => {
+    const server = fakeServer({ configured: true })
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    const group = await screen.findByRole('group', { name: 'Pas de saisie des horaires' })
+    const half = within(group).getByRole('radio', { name: '30 min' }) as HTMLInputElement
+    const hour = within(group).getByRole('radio', { name: '1 h' }) as HTMLInputElement
+    expect(half.checked).toBe(true)
+    expect(hour.checked).toBe(false)
+    expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(true)
+
+    await user.click(hour)
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(server.puts).toEqual([expect.objectContaining({ time_step_minutes: 60 })]))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(true))
+    expect(hour.checked).toBe(true)
+  })
+
+  it('409 PAS_HORAIRE_INCOMPATIBLE : message sous le champ avec le nombre de professeurs, saisie gardée', async () => {
+    const server = fakeServer({ configured: true })
+    server.refuse = { code: 'PAS_HORAIRE_INCOMPATIBLE', params: { count: 2 }, status: 409 }
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    const group = await screen.findByRole('group', { name: 'Pas de saisie des horaires' })
+    const hour = within(group).getByRole('radio', { name: '1 h' }) as HTMLInputElement
+    await user.click(hour)
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    const message =
+      "Passage à 1 h impossible : 2 professeurs ont une indisponibilité à la demi-heure (archivés compris). Corriger d'abord leurs grilles."
+    const error = await screen.findByText(message)
+    expect(group.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+    expect(within(group).getByText(message)).toBeTruthy()
+    expect(hour.getAttribute('aria-invalid')).toBe('true')
+    expect(hour.checked).toBe(true)
     expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(false)
   })
 })

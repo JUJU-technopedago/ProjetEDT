@@ -19,6 +19,7 @@ from edt.domain.establishment import (
     validate_settings,
 )
 from edt.domain.holidays import effective
+from edt.domain.unavailability import aligned
 from edt.domain.ports import (
     AccountRepository,
     Clock,
@@ -40,6 +41,7 @@ __all__ = [
     "EstablishmentNotFoundError",
     "EstablishmentRuleError",
     "EstablishmentService",
+    "TimeStepConflictError",
     "UnknownAccountError",
 ]
 
@@ -58,6 +60,15 @@ class EstablishmentNotFoundError(Exception):
 
 class UnknownAccountError(Exception):
     """Aucun compte ne porte cet identifiant."""
+
+
+class TimeStepConflictError(Exception):
+    """Pas de saisie refusé (``PAS_HORAIRE_INCOMPATIBLE``) : ``count`` professeurs (archivés
+    compris) ont une plage qui n'est pas sur ce pas. Jamais d'arrondi silencieux."""
+
+    def __init__(self, count: int) -> None:
+        super().__init__(count)
+        self.count = count
 
 
 class EstablishmentService:
@@ -152,6 +163,7 @@ class EstablishmentService:
             country_code=establishment.country_code,
             holiday_zone=establishment.holiday_zone,
             overtime_threshold_pct=establishment.overtime_threshold_pct,
+            time_step_minutes=establishment.time_step_minutes,
         )
 
     def update_settings(
@@ -161,8 +173,11 @@ class EstablishmentService:
         country_code: str | None,
         holiday_zone: str | None,
         overtime_threshold_pct: Any,
+        time_step_minutes: Any,
     ) -> Establishment:
-        """Remplace nom, pays, zone et seuil ; rien n'est écrit si une règle est refusée."""
+        """Remplace nom, pays, zone, seuil et pas de saisie ; rien n'est écrit si une règle
+        est refusée. Lève :class:`EstablishmentRuleError` ou :class:`TimeStepConflictError`
+        (des professeurs, archivés compris, ont une plage hors du nouveau pas)."""
         settings = validate_settings(
             name,
             country_code,
@@ -170,7 +185,20 @@ class EstablishmentService:
             overtime_threshold_pct,
             self._countries,
             self._region_codes,
+            time_step_minutes=time_step_minutes,
         )
+        current = self._establishments.get(establishment_id)
+        if current is None:
+            raise EstablishmentNotFoundError(establishment_id)
+        # Seul le passage à 1 h peut rendre des plages existantes invalides (à 30 min, la
+        # base n'admet que des multiples de 30) : vérifié seulement quand le pas y passe.
+        if settings.time_step_minutes == 60 and current.time_step_minutes != 60:
+            misaligned = sum(
+                not aligned(teacher.weekly_unavailability, settings.time_step_minutes)
+                for teacher in self._teachers.list(establishment_id)
+            )
+            if misaligned:
+                raise TimeStepConflictError(misaligned)
         updated = self._establishments.update_settings(
             establishment_id, settings, self._clock.now()
         )
