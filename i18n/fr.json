@@ -45,6 +45,10 @@
           "timeStepHint": "Pas des grilles d'indisponibilités.",
           "timeStep30": "30 min",
           "timeStep60": "1 h",
+          "dateFormat": "Format de saisie des dates",
+          "dateFormatHint": "Ordre du jour, du mois et de l'année dans les champs de date.",
+          "dateFormatDmy": "JJ/MM/AAAA",
+          "dateFormatYmd": "AAAA/MM/JJ",
           "save": "Enregistrer",
           "saving": "Enregistrement…",
           "saved": "Réglages enregistrés."
@@ -315,6 +319,20 @@
       "search": "Rechercher…",
       "empty": "Aucun résultat."
     },
+    "dateField": {
+      "day": "jour",
+      "month": "mois",
+      "year": "année",
+      "dayPlaceholder": "JJ",
+      "monthPlaceholder": "MM",
+      "yearPlaceholder": "AAAA",
+      "empty": "vide",
+      "hintDmy": "JJ/MM/AAAA",
+      "hintYmd": "AAAA/MM/JJ",
+      "calendar": "Choisir dans le calendrier",
+      "invalid": "Date incomplète ou inexistante : saisir une date au format {pattern}.",
+      "outOfRange": "Choisir une date entre le {min} et le {max}."
+    },
     "format": {
       "time": "{hour} h",
       "timeWithMinutes": "{hour} h {minute}",
@@ -391,6 +409,7 @@
     "DATE_FERIE_OCCUPEE": "Un autre jour férié tombe déjà ce jour-là.",
     "ONGLET_JOURS_FERIES_FAIT": "{count, plural, one {# jour férié} other {# jours fériés}} en {year}",
     "PAS_HORAIRE_INVALIDE": "Choisir un pas de 30 min ou de 1 h.",
+    "FORMAT_DATE_INVALIDE": "Choisir le format JJ/MM/AAAA ou AAAA/MM/JJ.",
     "PAS_HORAIRE_INCOMPATIBLE": "Passage à 1 h impossible : {count, plural, one {# professeur a} other {# professeurs ont}} une indisponibilité ou une absence à la demi-heure (archivés compris). Corriger d'abord leurs grilles ou leurs absences.",
     "ABSENCE_INVALIDE": "Absence invalide : des dates valides, des heures sur le pas de saisie de l'établissement, et une fin qui suit le début.",
     "ABSENCE_CHEVAUCHEMENT": "Ce professeur est déjà absent sur une partie de ces dates.",

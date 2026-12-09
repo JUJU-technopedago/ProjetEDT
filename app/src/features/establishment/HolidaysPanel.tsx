@@ -2,6 +2,7 @@ import { CalendarClockIcon, EllipsisIcon, TriangleAlertIcon } from 'lucide-react
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { ApiRequestError, isApiError } from '@/api/client'
+import { DateField } from '@/components/date-field'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState } from '@/features/shell/EmptyState'
 import { t } from '@/i18n'
+import { type DateInputFormat, invalidDateText } from '@/lib/date-input'
 import { formatDate, formatDayMonthYear, formatShortDate } from '@/lib/format'
 import { type FieldError, codeText, fieldError, useSettings } from './establishment-api'
 import { type DeletedHoliday, type Holiday, type HolidayYear, useHolidayMutations, useHolidays } from './holidays-api'
@@ -86,8 +88,21 @@ function WarningBanner({ children, label }: { children: ReactNode; label?: strin
   )
 }
 
-/** « Ajouter un jour férié » : « Un jour » ou « Une période » (du … au …), avec un nom libre obligatoire. */
-function AddHolidayForm({ establishmentId, year, onDone }: { establishmentId: number; year: number; onDone: () => void }) {
+/**
+ * « Ajouter un jour férié » : « Un jour » ou « Une période » (du … au …), avec un nom libre
+ * obligatoire. Les dates se saisissent dans le format réglé (story 2.11).
+ */
+function AddHolidayForm({
+  establishmentId,
+  year,
+  dateFormat,
+  onDone,
+}: {
+  establishmentId: number
+  year: number
+  dateFormat: DateInputFormat
+  onDone: () => void
+}) {
   const id = useId()
   const { add } = useHolidayMutations(establishmentId)
   const [period, setPeriod] = useState(false)
@@ -98,6 +113,12 @@ function AddHolidayForm({ establishmentId, year, onDone }: { establishmentId: nu
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    // Date manquante ou mal formée : signalée sous son champ, rien n'est envoyé.
+    const missing = !start ? 'start_date' : period && !end ? 'end_date' : null
+    if (missing) {
+      setError({ field: missing, text: invalidDateText(dateFormat) })
+      return
+    }
     setError(null)
     add.mutate(
       { start_date: start, end_date: period ? end : null, name },
@@ -122,6 +143,7 @@ function AddHolidayForm({ establishmentId, year, onDone }: { establishmentId: nu
       </p>
     ) : null
   const described = (field: string) => (errorFor(field) ? `${id}-${field}-error` : undefined)
+  const dateError = (field: 'start_date' | 'end_date') => (error?.field === field ? error.text : null)
 
   return (
     <form className="flex flex-col gap-3" onSubmit={submit} aria-label={t('app.pages.establishment.holidays.addTitle')}>
@@ -137,38 +159,37 @@ function AddHolidayForm({ establishmentId, year, onDone }: { establishmentId: nu
         </label>
       </fieldset>
       <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-start`}>
+        <span id={`${id}-start-label`}>
           {period ? t('app.pages.establishment.holidays.from') : t('app.pages.establishment.holidays.day')}
-        </label>
-        <Input
+        </span>
+        <DateField
           id={`${id}-start`}
-          type="date"
+          format={dateFormat}
           value={start}
-          required
-          onChange={(event) => {
-            const value = event.target.value
+          onChange={(value) => {
+            if (error?.field === 'start_date') setError(null)
             setStart(value)
             // « Au » suit « Du » tant qu'il le précède : la période par défaut n'est jamais inversée.
             if (value && end < value) setEnd(value)
           }}
-          aria-invalid={error?.field === 'start_date' || undefined}
-          aria-describedby={described('start_date')}
+          error={dateError('start_date')}
+          aria-labelledby={`${id}-start-label`}
         />
-        {errorFor('start_date')}
       </div>
       {period && (
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-end`}>{t('app.pages.establishment.holidays.to')}</label>
-          <Input
+          <span id={`${id}-end-label`}>{t('app.pages.establishment.holidays.to')}</span>
+          <DateField
             id={`${id}-end`}
-            type="date"
+            format={dateFormat}
             value={end}
-            required
-            onChange={(event) => setEnd(event.target.value)}
-            aria-invalid={error?.field === 'end_date' || undefined}
-            aria-describedby={described('end_date')}
+            onChange={(value) => {
+              if (error?.field === 'end_date') setError(null)
+              setEnd(value)
+            }}
+            error={dateError('end_date')}
+            aria-labelledby={`${id}-end-label`}
           />
-          {errorFor('end_date')}
         </div>
       )}
       <div className="flex flex-col gap-1">
@@ -195,11 +216,13 @@ function EditRow({
   establishmentId,
   holiday,
   year,
+  dateFormat,
   onDone,
 }: {
   establishmentId: number
   holiday: Holiday
   year: number
+  dateFormat: DateInputFormat
   onDone: () => void
 }) {
   const id = useId()
@@ -210,6 +233,11 @@ function EditRow({
 
   function save(event: FormEvent) {
     event.preventDefault()
+    // Date manquante, mal formée ou hors de l'année : signalée sous le champ, rien n'est envoyé.
+    if (!date) {
+      setError({ field: 'date', text: invalidDateText(dateFormat) })
+      return
+    }
     setError(null)
     update.mutate(
       { holiday, name, date },
@@ -238,24 +266,22 @@ function EditRow({
           aria-label={t('app.pages.establishment.holidays.editLabel', { name: holiday.name })}
         >
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${id}-date`} className="typo-label">
+            <span id={`${id}-date-label`} className="typo-label">
               {t('app.pages.establishment.holidays.date')}
-            </label>
-            <Input
+            </span>
+            <DateField
               id={`${id}-date`}
-              type="date"
+              format={dateFormat}
               min={`${year}-01-01`}
               max={`${year}-12-31`}
               value={date}
-              onChange={(event) => setDate(event.target.value)}
-              aria-invalid={dateError ? true : undefined}
-              aria-describedby={dateError ? `${id}-date-error` : undefined}
+              onChange={(value) => {
+                if (dateError) setError(null)
+                setDate(value)
+              }}
+              error={dateError}
+              aria-labelledby={`${id}-date-label`}
             />
-            {dateError && (
-              <p id={`${id}-date-error`} className="typo-label text-destructive">
-                {dateError}
-              </p>
-            )}
           </div>
           <div className="flex min-w-56 flex-1 flex-col gap-1">
             <label htmlFor={`${id}-name`} className="typo-label">
@@ -274,7 +300,7 @@ function EditRow({
               </p>
             )}
           </div>
-          <div className="flex gap-2 self-end">
+          <div className="flex gap-2 pt-6">
             <Button type="submit" variant="primary" disabled={update.isPending}>
               {t('app.pages.establishment.holidays.save')}
             </Button>
@@ -302,6 +328,8 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
   const [year, setYear] = useState(currentYear)
   const settings = useSettings(establishmentId)
   const hasCountry = Boolean(settings.data?.country_code)
+  // Les jours fériés ne se chargent qu'une fois les réglages lus : le format y est connu.
+  const dateFormat = settings.data?.date_input_format ?? 'DD/MM/YYYY'
   const holidays = useHolidays(establishmentId, year, hasCountry)
   const { reload, remove, confirm, shift, revert } = useHolidayMutations(establishmentId)
   const [adding, setAdding] = useState(false)
@@ -380,7 +408,12 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-80">
-            <AddHolidayForm establishmentId={establishmentId} year={year} onDone={() => setAdding(false)} />
+            <AddHolidayForm
+              establishmentId={establishmentId}
+              year={year}
+              dateFormat={dateFormat}
+              onDone={() => setAdding(false)}
+            />
           </PopoverContent>
         </Popover>
       </div>
@@ -459,6 +492,7 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
                       establishmentId={establishmentId}
                       holiday={holiday}
                       year={data.year}
+                      dateFormat={dateFormat}
                       onDone={() => setEditing(null)}
                     />
                   ) : (

@@ -322,4 +322,4 @@ def test_journal_d_acces_porte_establishment_id(
 def test_migration_0002_ne_cree_aucun_etablissement(database_path: Path, account: str) -> None:
     assert query(database_path, "SELECT COUNT(*) FROM establishment") == [(0,)]
     assert query(database_path, "SELECT COUNT(*) FROM account_establishment") == [(0,)]
-    assert query(database_path, "SELECT version_num FROM alembic_version") == [("0010",)]
+    assert query(database_path, "SELECT version_num FROM alembic_version") == [("0011",)]

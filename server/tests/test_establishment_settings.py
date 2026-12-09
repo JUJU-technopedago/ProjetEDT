@@ -31,7 +31,9 @@ SUPPORTED_COUNTRIES = supported_countries()
 
 
 def validate_settings(*args: object):  # noqa: ANN201
-    return _validate_settings(*args, SUPPORTED_COUNTRIES, time_step_minutes=30)
+    return _validate_settings(
+        *args, SUPPORTED_COUNTRIES, time_step_minutes=30, date_input_format="DD/MM/YYYY"
+    )
 from tests.conftest import execute, query
 from tests.test_establishments import _ajouter_compte, _client_de, _introuvable
 
@@ -41,6 +43,7 @@ REGLAGES_LYON = {
     "holiday_zone": "metropole",
     "overtime_threshold_pct": 10,
     "time_step_minutes": 30,
+    "date_input_format": "DD/MM/YYYY",
 }
 
 SVG = (
@@ -169,7 +172,14 @@ def test_region_validee_par_le_domaine() -> None:
 
     def regler(pays: str, zone: str | None):  # noqa: ANN202
         return _validate_settings(
-            "A", pays, zone, 0, SUPPORTED_COUNTRIES, regions, time_step_minutes=30
+            "A",
+            pays,
+            zone,
+            0,
+            SUPPORTED_COUNTRIES,
+            regions,
+            time_step_minutes=30,
+            date_input_format="DD/MM/YYYY",
         )
 
     assert regler("DE", "BY").holiday_zone == "BY"
@@ -204,6 +214,7 @@ def test_etablissement_neuf_non_regle(lyon: TestClient) -> None:
         "holiday_zone": None,
         "overtime_threshold_pct": 0,
         "time_step_minutes": 30,
+        "date_input_format": "DD/MM/YYYY",
         "has_logo": False,
     }
     onglets = lyon.get("/api/establishments/1/tabs").json()

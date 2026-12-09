@@ -168,6 +168,7 @@ class EstablishmentService:
             holiday_zone=establishment.holiday_zone,
             overtime_threshold_pct=establishment.overtime_threshold_pct,
             time_step_minutes=establishment.time_step_minutes,
+            date_input_format=establishment.date_input_format,
         )
 
     def update_settings(
@@ -178,8 +179,9 @@ class EstablishmentService:
         holiday_zone: str | None,
         overtime_threshold_pct: Any,
         time_step_minutes: Any,
+        date_input_format: Any,
     ) -> Establishment:
-        """Remplace nom, pays, zone, seuil et pas de saisie ; rien n'est écrit si une règle
+        """Remplace nom, pays, zone, seuil, pas de saisie et format des dates ; rien n'est écrit si une règle
         est refusée. Lève :class:`EstablishmentRuleError` ou :class:`TimeStepConflictError`
         (des professeurs, archivés compris, ont une plage ou une absence hors du nouveau pas)."""
         settings = validate_settings(
@@ -190,6 +192,7 @@ class EstablishmentService:
             self._countries,
             self._region_codes,
             time_step_minutes=time_step_minutes,
+            date_input_format=date_input_format,
         )
         current = self._establishments.get(establishment_id)
         if current is None:

@@ -7,6 +7,7 @@ import { formatCountry } from '@/lib/format'
 import { type Country, type Settings, codeText, refusal, useSaveSettings } from './establishment-api'
 
 type TimeStep = Settings['time_step_minutes']
+type DateInputFormat = Settings['date_input_format']
 
 type Draft = {
   name: string
@@ -14,6 +15,7 @@ type Draft = {
   zone: string | null
   threshold: string
   timeStep: TimeStep
+  dateFormat: DateInputFormat
 }
 
 type Field = keyof Draft
@@ -26,12 +28,19 @@ const FIELD_OF_CODE: Record<string, Field> = {
   SEUIL_HORS_BORNES: 'threshold',
   PAS_HORAIRE_INVALIDE: 'timeStep',
   PAS_HORAIRE_INCOMPATIBLE: 'timeStep',
+  FORMAT_DATE_INVALIDE: 'dateFormat',
 }
 
 /** Pas de saisie des horaires proposés (story 2.9) et leur libellé. */
 const TIME_STEPS: readonly { value: TimeStep; label: string }[] = [
   { value: 30, label: 'app.pages.establishment.settings.timeStep30' },
   { value: 60, label: 'app.pages.establishment.settings.timeStep60' },
+]
+
+/** Formats de saisie des dates proposés (story 2.11) et leur libellé. */
+const DATE_FORMATS: readonly { value: DateInputFormat; label: string }[] = [
+  { value: 'DD/MM/YYYY', label: 'app.pages.establishment.settings.dateFormatDmy' },
+  { value: 'YYYY/MM/DD', label: 'app.pages.establishment.settings.dateFormatYmd' },
 ]
 
 const FRANCE = 'FR'
@@ -63,6 +72,7 @@ function draftOf(settings: Settings): Draft {
     zone: settings.holiday_zone,
     threshold: String(settings.overtime_threshold_pct),
     timeStep: settings.time_step_minutes,
+    dateFormat: settings.date_input_format,
   }
 }
 
@@ -111,7 +121,8 @@ function FormField({
 }
 
 /**
- * Onglet Réglages : nom, pays, zone (France) ou région (pays qui en a), seuil, pas de saisie des horaires ; « Enregistrer », seul bouton
+ * Onglet Réglages : nom, pays, zone (France) ou région (pays qui en a), seuil, pas de saisie
+ * des horaires, format de saisie des dates ; « Enregistrer », seul bouton
  * principal, actif dès qu'une valeur change. Un refus s'écrit sous son champ, la saisie
  * reste en place ; un succès rafraîchit la marque, la liste et les onglets.
  */
@@ -165,7 +176,8 @@ export function SettingsForm({
     draft.country !== saved.country ||
     (hasZoneField && draft.zone !== saved.zone) ||
     draft.threshold !== saved.threshold ||
-    draft.timeStep !== saved.timeStep
+    draft.timeStep !== saved.timeStep ||
+    draft.dateFormat !== saved.dateFormat
   if (settings !== source) {
     setSource(settings)
     if (!changed) {
@@ -198,6 +210,7 @@ export function SettingsForm({
         holiday_zone: hasZoneField ? draft.zone : null,
         overtime_threshold_pct: thresholdValue(draft.threshold),
         time_step_minutes: draft.timeStep,
+        date_input_format: draft.dateFormat,
       },
       {
         onSuccess: (data) => {
@@ -325,6 +338,37 @@ export function SettingsForm({
         {errorFor('timeStep') && (
           <p id={`${id}-timeStep-error`} role="alert" className="typo-label text-destructive">
             {errorFor('timeStep')}
+          </p>
+        )}
+      </fieldset>
+      <fieldset
+        className="flex flex-col gap-1"
+        aria-describedby={[`${id}-dateFormat-hint`, errorFor('dateFormat') ? `${id}-dateFormat-error` : null]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <legend className="typo-label font-medium">{t('app.pages.establishment.settings.dateFormat')}</legend>
+        <div className="flex gap-4">
+          {DATE_FORMATS.map((option) => (
+            <label key={option.value} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`${id}-dateFormat`}
+                value={option.value}
+                checked={draft.dateFormat === option.value}
+                onChange={() => update({ dateFormat: option.value })}
+                aria-invalid={errorFor('dateFormat') ? true : undefined}
+              />
+              {t(option.label)}
+            </label>
+          ))}
+        </div>
+        <p id={`${id}-dateFormat-hint`} className="typo-label text-muted-foreground">
+          {t('app.pages.establishment.settings.dateFormatHint')}
+        </p>
+        {errorFor('dateFormat') && (
+          <p id={`${id}-dateFormat-error`} role="alert" className="typo-label text-destructive">
+            {errorFor('dateFormat')}
           </p>
         )}
       </fieldset>

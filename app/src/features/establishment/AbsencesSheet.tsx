@@ -52,7 +52,8 @@ function AbsenceChips({ absences, onOpen }: { absences: Absence[]; onOpen: (abse
  * chronologique, puis les passées repliées. « + Absence » ouvre le formulaire ; un clic sur
  * une puce permet de la modifier ou de la supprimer (`AlertDialog`, puis Toast « Annuler »
  * qui recrée l'absence exacte). Aucun motif. Ouvert aussi pour un professeur archivé. Les
- * heures suivent le pas de saisie des réglages de l'établissement (story 2.9).
+ * heures suivent le pas de saisie des réglages de l'établissement (story 2.9), les dates son
+ * format de saisie (story 2.11).
  */
 export function AbsencesSheet({
   establishmentId,
@@ -65,6 +66,7 @@ export function AbsencesSheet({
 }) {
   const settings = useSettings(establishmentId)
   const step = settings.data?.time_step_minutes
+  const dateFormat = settings.data?.date_input_format
   const absences = useAbsences(establishmentId, teacher.id)
   const { create, replace, remove, restore } = useAbsenceMutations(establishmentId, teacher.id)
   const [editing, setEditing] = useState<Editing>(null)
@@ -130,10 +132,11 @@ export function AbsencesSheet({
   }
 
   const form =
-    step === undefined || editing === null ? null : editing === 'new' ? (
+    step === undefined || dateFormat === undefined || editing === null ? null : editing === 'new' ? (
       <AbsenceForm
         key="new"
         step={step}
+        dateFormat={dateFormat}
         title={t('app.pages.establishment.teachers.absences.addTitle')}
         submitLabel={t('app.pages.establishment.teachers.absences.submit')}
         pending={create.isPending}
@@ -145,6 +148,7 @@ export function AbsencesSheet({
       <AbsenceForm
         key={current.id}
         step={step}
+        dateFormat={dateFormat}
         initial={current}
         title={t('app.pages.establishment.teachers.absences.editTitle')}
         submitLabel={t('app.pages.establishment.teachers.absences.save')}

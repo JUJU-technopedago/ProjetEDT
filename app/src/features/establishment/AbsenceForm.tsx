@@ -1,7 +1,9 @@
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
+import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { t } from '@/i18n'
+import { type DateInputFormat, invalidDateText } from '@/lib/date-input'
 import type { AbsencePeriod } from '@/lib/format'
 import type { AbsenceFormError } from './absences-api'
 
@@ -27,11 +29,14 @@ function minutesOf(text: string): number {
  * début » et « Heure de fin ». « Une période » : une case « Journée entière » par date ;
  * décochée au départ, « Part à » ; décochée au retour, « Revient à » (« 3 mars 13 h – 14
  * mars » : départ décoché, retour coché). Une heure affichée est obligatoire. Les heures
- * suivent le pas de saisie de l'établissement (`step`, en minutes). Aucune règle ici : le
- * serveur juge, et son refus s'affiche sous le champ concerné (`error`).
+ * suivent le pas de saisie de l'établissement (`step`, en minutes), les dates son format de
+ * saisie (`dateFormat`, story 2.11). Une date incomplète ou inexistante est signalée sous son
+ * champ, sans envoi ; pour le reste, aucune règle ici : le serveur juge, et son refus
+ * s'affiche sous le champ concerné (`error`).
  */
 export function AbsenceForm({
   step,
+  dateFormat,
   initial,
   title,
   submitLabel,
@@ -42,6 +47,7 @@ export function AbsenceForm({
   extraActions,
 }: {
   step: number
+  dateFormat: DateInputFormat
   initial?: AbsencePeriod
   title: string
   submitLabel: string
@@ -66,11 +72,20 @@ export function AbsenceForm({
     initial && !(initialPeriod ? initial.end_minute === DAY_MINUTES : initialWholeDay) ? timeText(initial.end_minute) : '',
   )
 
+  // Date manquante ou mal formée à l'envoi : signalée sous son champ, rien n'est envoyé.
+  const [dateError, setDateError] = useState<AbsenceFormError | null>(null)
+
   const showStartTime = period ? !wholeStart : !wholeDay
   const showEndTime = period ? !wholeEnd : !wholeDay
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    const missing = !start ? 'start_date' : period && !end ? 'end_date' : null
+    if (missing) {
+      setDateError({ field: missing, text: invalidDateText(dateFormat) })
+      return
+    }
+    setDateError(null)
     onSubmit({
       start_date: start,
       start_minute: showStartTime ? minutesOf(startTime) : 0,
@@ -95,6 +110,9 @@ export function AbsenceForm({
     ) : null
   const invalid = (field: string) => (error?.field === field ? true : undefined)
   const described = (field: string) => (error?.field === field ? `${id}-${field}-error` : undefined)
+  // Erreur sous un champ de date : la date locale d'abord, sinon le refus du serveur.
+  const dateErrorFor = (field: 'start_date' | 'end_date') =>
+    dateError?.field === field ? dateError.text : error?.field === field ? error.text : null
   const timeStep = step * 60
 
   const wholeDayBox = (checked: boolean, onChange: (checked: boolean) => void) => (
@@ -121,19 +139,18 @@ export function AbsenceForm({
   )
   const dateField = (field: 'start_date' | 'end_date', label: string, value: string, onChange: (value: string) => void) => (
     <div className="flex flex-col gap-1">
-      <label id={`${id}-${field}-label`} htmlFor={`${id}-${field}`}>
-        {label}
-      </label>
-      <Input
+      <span id={`${id}-${field}-label`}>{label}</span>
+      <DateField
         id={`${id}-${field}`}
-        type="date"
+        format={dateFormat}
         value={value}
-        required
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={invalid(field)}
-        aria-describedby={described(field)}
+        onChange={(next) => {
+          if (dateError?.field === field) setDateError(null)
+          onChange(next)
+        }}
+        error={dateErrorFor(field)}
+        aria-labelledby={`${id}-${field}-label`}
       />
-      {errorFor(field)}
     </div>
   )
   const changeStart = (value: string) => {

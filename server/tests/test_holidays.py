@@ -118,6 +118,7 @@ def _regler(client: TestClient, pays: str, zone: str | None = None, eid: int = 1
             "holiday_zone": zone,
             "overtime_threshold_pct": 0,
             "time_step_minutes": 30,
+            "date_input_format": "DD/MM/YYYY",
         },
     )
     assert response.status_code == 200, response.text
@@ -1210,6 +1211,7 @@ def test_ville_refusee(lyon: TestClient) -> None:  # noqa: F811
             "holiday_zone": "Augsburg",
             "overtime_threshold_pct": 0,
             "time_step_minutes": 30,
+            "date_input_format": "DD/MM/YYYY",
         },
     )
 
@@ -1283,6 +1285,7 @@ def test_region_inconnue(lyon: TestClient, pays: str, zone: str) -> None:  # noq
             "holiday_zone": zone,
             "overtime_threshold_pct": 0,
             "time_step_minutes": 30,
+            "date_input_format": "DD/MM/YYYY",
         },
     )
 

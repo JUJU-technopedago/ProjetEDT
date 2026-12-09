@@ -163,7 +163,7 @@ def test_homonymes_suivis_de_l_identifiant() -> None:
 
 
 def test_onglet_professeurs_selon_le_nombre_d_actifs() -> None:
-    reglages = EstablishmentSettings("Lyon", "FR", "metropole", 0, 30)
+    reglages = EstablishmentSettings("Lyon", "FR", "metropole", 0, 30, "DD/MM/YYYY")
     vide = tab_statuses(reglages, room_count=0, course_type_count=0, teacher_count=0)
     assert vide[3].state == "todo"
     onglet = tab_statuses(reglages, room_count=0, course_type_count=0, teacher_count=2)[3]

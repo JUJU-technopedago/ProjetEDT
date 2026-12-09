@@ -13,6 +13,7 @@ type Settings = {
   holiday_zone: string | null
   overtime_threshold_pct: number
   time_step_minutes: number
+  date_input_format: string
   has_logo: boolean
 }
 
@@ -50,6 +51,7 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
       holiday_zone: configured ? 'metropole' : null,
       overtime_threshold_pct: 0,
       time_step_minutes: 30,
+      date_input_format: 'DD/MM/YYYY',
       has_logo: logo,
     } as Settings,
     logoVersion: logo ? 'v1' : null,
@@ -390,6 +392,7 @@ describe('formulaire Réglages', () => {
         holiday_zone: 'metropole',
         overtime_threshold_pct: 10,
         time_step_minutes: 30,
+        date_input_format: 'DD/MM/YYYY',
       },
     ])
     expect(
@@ -566,6 +569,44 @@ describe('formulaire Réglages : pas de saisie des horaires', () => {
     expect(hour.getAttribute('aria-invalid')).toBe('true')
     expect(hour.checked).toBe(true)
     expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(false)
+  })
+})
+
+describe('formulaire Réglages : format de saisie des dates', () => {
+  it('deux options, JJ/MM/AAAA par défaut ; passer à AAAA/MM/JJ est envoyé', async () => {
+    const server = fakeServer({ configured: true })
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    const group = await screen.findByRole('group', { name: 'Format de saisie des dates' })
+    const dmy = within(group).getByRole('radio', { name: 'JJ/MM/AAAA' }) as HTMLInputElement
+    const ymd = within(group).getByRole('radio', { name: 'AAAA/MM/JJ' }) as HTMLInputElement
+    expect(dmy.checked).toBe(true)
+    expect(ymd.checked).toBe(false)
+    expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(true)
+
+    await user.click(ymd)
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() =>
+      expect(server.puts).toEqual([expect.objectContaining({ date_input_format: 'YYYY/MM/DD', time_step_minutes: 30 })]),
+    )
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enregistrer' }).hasAttribute('disabled')).toBe(true))
+    expect(ymd.checked).toBe(true)
+  })
+
+  it('422 FORMAT_DATE_INVALIDE : message sous le champ', async () => {
+    const server = fakeServer({ configured: true })
+    server.refuse = { code: 'FORMAT_DATE_INVALIDE', params: { field: 'date_input_format' } }
+    renderApp('/e/1/etablissement')
+    const user = userEvent.setup()
+
+    const group = await screen.findByRole('group', { name: 'Format de saisie des dates' })
+    await user.click(within(group).getByRole('radio', { name: 'AAAA/MM/JJ' }))
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    const error = await within(group).findByText('Choisir le format JJ/MM/AAAA ou AAAA/MM/JJ.')
+    expect(group.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
   })
 })
 

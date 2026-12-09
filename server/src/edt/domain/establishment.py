@@ -1,5 +1,5 @@
 """Règles des réglages d'un établissement (story 2.1) : nom, pays, zone, seuil, logo, et
-pas de saisie des horaires (story 2.9).
+pas de saisie des horaires (story 2.9) et format de saisie des dates (story 2.11).
 
 Un établissement est **réglé** quand son pays l'est. Les pays pris en charge sont ceux que
 couvre la source de jours fériés de repli (python-holidays) : la liste est calculée par
@@ -26,6 +26,10 @@ LOGO_SVG_HEIGHT = 256
 # Pas de saisie des horaires (story 2.9) : 30 min ou 1 h, 30 par défaut.
 TIME_STEPS: tuple[int, ...] = (30, 60)
 DEFAULT_TIME_STEP_MINUTES = 30
+# Format de saisie des dates (story 2.11) : JJ/MM/AAAA ou AAAA/MM/JJ, JJ/MM/AAAA par défaut.
+# Seuls les champs de saisie de la SPA le suivent ; le serveur reçoit toujours des dates ISO.
+DATE_INPUT_FORMATS: tuple[str, ...] = ("DD/MM/YYYY", "YYYY/MM/DD")
+DEFAULT_DATE_INPUT_FORMAT = "DD/MM/YYYY"
 
 FRANCE = "FR"
 
@@ -64,6 +68,7 @@ class EstablishmentSettings:
     holiday_zone: str | None
     overtime_threshold_pct: int
     time_step_minutes: int
+    date_input_format: str
 
 
 def clean_name(name: str) -> str:
@@ -85,10 +90,12 @@ def validate_settings(
     regions: Mapping[str, Collection[str]] | None = None,
     *,
     time_step_minutes: object,
+    date_input_format: object,
 ) -> EstablishmentSettings:
     """Réglages saisis, validés dans l'ordre du formulaire ; ``supported_countries`` : codes
     pris en charge ; ``regions`` : codes des régions par pays (France exclue) ;
-    ``time_step_minutes`` : pas de saisie, 30 ou 60. Lève :class:`EstablishmentRuleError`."""
+    ``time_step_minutes`` : pas de saisie, 30 ou 60 ; ``date_input_format`` : format de
+    saisie des dates, ``DD/MM/YYYY`` ou ``YYYY/MM/DD``. Lève :class:`EstablishmentRuleError`."""
     cleaned = clean_name(name)
     if country_code not in supported_countries:
         raise EstablishmentRuleError(Code.PAYS_NON_SUPPORTE, {"country_code": country_code})
@@ -114,12 +121,19 @@ def validate_settings(
         or time_step_minutes not in TIME_STEPS
     ):
         raise EstablishmentRuleError(Code.PAS_HORAIRE_INVALIDE, {"allowed": list(TIME_STEPS)})
+    # Texte strict : ni casse ni espaces corrigés.
+    if not isinstance(date_input_format, str) or date_input_format not in DATE_INPUT_FORMATS:
+        raise EstablishmentRuleError(
+            Code.FORMAT_DATE_INVALIDE,
+            {"field": "date_input_format", "allowed": list(DATE_INPUT_FORMATS)},
+        )
     return EstablishmentSettings(
         name=cleaned,
         country_code=country_code,
         holiday_zone=holiday_zone,
         overtime_threshold_pct=overtime_threshold_pct,
         time_step_minutes=time_step_minutes,
+        date_input_format=date_input_format,
     )
 
 

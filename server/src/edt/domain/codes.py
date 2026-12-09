@@ -85,6 +85,9 @@ class Code(StrEnum):
     # Passage à 1 h refusé : ``params.count`` professeurs ont une plage à la demi-heure.
     PAS_HORAIRE_INCOMPATIBLE = "PAS_HORAIRE_INCOMPATIBLE"
 
+    # Story 2.11 : format de saisie des dates (``DD/MM/YYYY`` ou ``YYYY/MM/DD``).
+    FORMAT_DATE_INVALIDE = "FORMAT_DATE_INVALIDE"
+
     # Story 2.7 : absences datées d'un professeur (``params.field``, ``params.step_minutes``).
     ABSENCE_INVALIDE = "ABSENCE_INVALIDE"
     # Deux absences d'un même professeur se recouvrent : ``params`` décrit l'absence existante.

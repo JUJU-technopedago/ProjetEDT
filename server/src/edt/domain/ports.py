@@ -10,7 +10,11 @@ from typing import Protocol
 
 from edt.domain.absence import Absence
 from edt.domain.course_types import CourseTypeFields
-from edt.domain.establishment import DEFAULT_TIME_STEP_MINUTES, EstablishmentSettings
+from edt.domain.establishment import (
+    DEFAULT_DATE_INPUT_FORMAT,
+    DEFAULT_TIME_STEP_MINUTES,
+    EstablishmentSettings,
+)
 from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
 from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.unavailability import UnavailabilitySlot
@@ -84,6 +88,8 @@ class Establishment:
     logo_version: str | None = None
     # Pas de saisie des horaires (story 2.9) : 30 ou 60 minutes.
     time_step_minutes: int = DEFAULT_TIME_STEP_MINUTES
+    # Format de saisie des dates (story 2.11) : ``DD/MM/YYYY`` ou ``YYYY/MM/DD``.
+    date_input_format: str = DEFAULT_DATE_INPUT_FORMAT
 
 
 @dataclass(frozen=True, slots=True)

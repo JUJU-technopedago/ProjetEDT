@@ -1054,13 +1054,15 @@ export interface components {
         };
         /**
          * SettingsRequest
-         * @description Remplace nom, pays, zone, seuil et pas de saisie. Les règles sont vérifiées par le
+         * @description Remplace nom, pays, zone, seuil, pas de saisie et format des dates. Les règles sont vérifiées par le
          *     serveur (codes 422) ; passer à un pas que des plages existantes ne suivent pas est
          *     refusé (``409 PAS_HORAIRE_INCOMPATIBLE``).
          */
         SettingsRequest: {
             /** Country Code */
             country_code: string | null;
+            /** Date Input Format */
+            date_input_format: string | null;
             /** Holiday Zone */
             holiday_zone?: string | null;
             /** Name */
@@ -1077,6 +1079,11 @@ export interface components {
         SettingsResponse: {
             /** Country Code */
             country_code: string | null;
+            /**
+             * Date Input Format
+             * @enum {string}
+             */
+            date_input_format: "DD/MM/YYYY" | "YYYY/MM/DD";
             /** Has Logo */
             has_logo: boolean;
             /** Holiday Zone */

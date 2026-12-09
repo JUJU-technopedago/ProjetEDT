@@ -112,7 +112,7 @@ def test_tri_naturel_chiffres_non_decimaux() -> None:
 
 
 def test_onglet_salles_selon_le_nombre() -> None:
-    reglages = EstablishmentSettings("Lyon", "FR", "metropole", 0, 30)
+    reglages = EstablishmentSettings("Lyon", "FR", "metropole", 0, 30, "DD/MM/YYYY")
     assert tab_statuses(reglages, room_count=0, course_type_count=0, teacher_count=0)[2].state == "todo"
     salles = tab_statuses(reglages, room_count=4, course_type_count=0, teacher_count=0)[2]
     assert (salles.state, salles.summary_code, salles.summary_params) == (

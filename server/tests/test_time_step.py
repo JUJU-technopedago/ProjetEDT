@@ -32,6 +32,7 @@ REGLAGES = {
     "country_code": "FR",
     "holiday_zone": "metropole",
     "overtime_threshold_pct": 0,
+    "date_input_format": "DD/MM/YYYY",
 }
 
 
@@ -52,9 +53,13 @@ def _pas_en_base(database_path: Path, eid: int = 1) -> int:
 
 def test_pas_permis() -> None:
     assert TIME_STEPS == (30, 60)
-    reglages = validate_settings("A", "DE", None, 0, {"DE"}, time_step_minutes=60)
+    reglages = validate_settings(
+        "A", "DE", None, 0, {"DE"}, time_step_minutes=60, date_input_format="DD/MM/YYYY"
+    )
     assert reglages.time_step_minutes == 60
-    reglages = validate_settings("A", "DE", None, 0, {"DE"}, time_step_minutes=30)
+    reglages = validate_settings(
+        "A", "DE", None, 0, {"DE"}, time_step_minutes=30, date_input_format="DD/MM/YYYY"
+    )
     assert reglages.time_step_minutes == 30
     with pytest.raises(TypeError):
         validate_settings("A", "DE", None, 0, {"DE"})  # type: ignore[call-arg]
@@ -63,7 +68,9 @@ def test_pas_permis() -> None:
 @pytest.mark.parametrize("pas", [45, 15, 0, None, True, "60", 60.0, 120])
 def test_pas_refuse_par_le_domaine(pas: object) -> None:
     with pytest.raises(EstablishmentRuleError) as exc:
-        validate_settings("A", "DE", None, 0, {"DE"}, time_step_minutes=pas)
+        validate_settings(
+            "A", "DE", None, 0, {"DE"}, time_step_minutes=pas, date_input_format="DD/MM/YYYY"
+        )
     assert exc.value.code is Code.PAS_HORAIRE_INVALIDE
 
 

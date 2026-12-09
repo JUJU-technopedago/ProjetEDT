@@ -57,11 +57,12 @@ class SettingsResponse(BaseModel):
     holiday_zone: str | None
     overtime_threshold_pct: int
     time_step_minutes: Literal[30, 60]
+    date_input_format: Literal["DD/MM/YYYY", "YYYY/MM/DD"]
     has_logo: bool
 
 
 class SettingsRequest(BaseModel):
-    """Remplace nom, pays, zone, seuil et pas de saisie. Les règles sont vérifiées par le
+    """Remplace nom, pays, zone, seuil, pas de saisie et format des dates. Les règles sont vérifiées par le
     serveur (codes 422) ; passer à un pas que des plages existantes ne suivent pas est
     refusé (``409 PAS_HORAIRE_INCOMPATIBLE``)."""
 
@@ -79,6 +80,11 @@ class SettingsRequest(BaseModel):
     time_step_minutes: Annotated[
         Any, WithJsonSchema({"anyOf": [{"type": "number"}, {"type": "null"}]})
     ]
+    # Format de saisie des dates (story 2.11), requis : ``DD/MM/YYYY`` ou ``YYYY/MM/DD``,
+    # sinon ``FORMAT_DATE_INVALIDE`` (le domaine juge, comme pour le pas).
+    date_input_format: Annotated[
+        Any, WithJsonSchema({"anyOf": [{"type": "string"}, {"type": "null"}]})
+    ]
 
 
 def _settings(establishment: Establishment) -> SettingsResponse:
@@ -88,6 +94,7 @@ def _settings(establishment: Establishment) -> SettingsResponse:
         holiday_zone=establishment.holiday_zone,
         overtime_threshold_pct=establishment.overtime_threshold_pct,
         time_step_minutes=establishment.time_step_minutes,
+        date_input_format=establishment.date_input_format,
         has_logo=establishment.logo_version is not None,
     )
 
@@ -114,6 +121,7 @@ def update_settings(
             body.holiday_zone,
             body.overtime_threshold_pct,
             body.time_step_minutes,
+            body.date_input_format,
         )
     except EstablishmentRuleError as exc:
         raise _rule_error(exc) from None

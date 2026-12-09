@@ -16,6 +16,7 @@ from sqlalchemy import (
     LargeBinary,
     MetaData,
     String,
+    Text,
     TypeDecorator,
     UniqueConstraint,
 )
@@ -87,6 +88,9 @@ class EstablishmentRow(Base):
             "overtime_threshold_pct BETWEEN 0 AND 100", name="overtime_threshold_pct_range"
         ),
         CheckConstraint("time_step_minutes IN (30, 60)", name="time_step_minutes_allowed"),
+        CheckConstraint(
+            "date_input_format IN ('DD/MM/YYYY', 'YYYY/MM/DD')", name="date_input_format_allowed"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -98,6 +102,8 @@ class EstablishmentRow(Base):
     overtime_threshold_pct: Mapped[int] = mapped_column(Integer, server_default="0")
     # Pas de saisie des horaires (story 2.9) : 30 ou 60 minutes.
     time_step_minutes: Mapped[int] = mapped_column(Integer, server_default="30")
+    # Format de saisie des dates (story 2.11) : ``DD/MM/YYYY`` ou ``YYYY/MM/DD``.
+    date_input_format: Mapped[str] = mapped_column(Text, server_default="DD/MM/YYYY")
     # PNG seul ; jamais chargé avec la ligne (cf. ``SqlEstablishmentRepository.get_logo``).
     logo_png: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
