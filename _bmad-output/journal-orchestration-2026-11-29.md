@@ -92,3 +92,15 @@ Le détail est dans le PRD.
 - **Où on s'est arrêté** : spec 2.11 rédigée, toutes les questions tranchées, **en attente d'approbation** (`implementation-artifacts/spec-2-11-choisir-le-format-de-saisie-des-dates.md`, statut `draft`). Contexte de l'epic 2 recompilé (`bf2b089`). sprint-status et Kaneo : 2.11 encore en backlog / to-do.
 - **Reprendre** : relancer `/bmad-build` sur la story 2.11. La spec en `draft` est reprise à l'étape de planification : relire, puis répondre « approuver et continuer ».
 - **Reporté** (`implementation-artifacts/deferred-work.md`) : vérifier dans un vrai navigateur que le Toast « Annuler » reste cliquable au-dessus d'un `Sheet`.
+
+## 8. Point d'étape du 2026-12-09 (soir)
+
+- **Story 2.11 « Choisir le format de saisie des dates »** : terminée et validée (commit `3b5f334`, done `049fa1b` ; Kaneo done, sprint-status done).
+  - Réglage d'établissement `date_input_format` (JJ/MM/AAAA par défaut, ou AAAA/MM/JJ), migration `0011`.
+  - Champ de date à trois cases avec bouton calendrier, à la place des quatre champs natifs (absences, jours fériés).
+- **Décision de Julien après la revue** : la saisie tactile est exigée. Sur tablette et téléphone, toucher une case ouvre le clavier numérique virtuel.
+- **Revue** : 21 constats, 10 corrigés et 11 écartés (raisons dans le Review Triage Log de la spec).
+- **Vérification** : 765 tests serveur, 368 tests SPA, lint, typecheck, build, contrats d'imports et d'API, tous passés.
+- **À essayer** : la saisie au doigt sur une vraie tablette. Elle n'a été testée qu'en simulation, et les claviers Android peuvent se comporter différemment.
+- **GitHub** : `main` a 5 commits d'avance sur `origin`, pas encore poussés. Le push est à demander à la reprise.
+- **Reprendre** : story **2.10 « Gérer les jours travaillés exceptionnels »** (Kaneo `bwm4q2c0ryeequ0bpc0v1t5w`) avec `/bmad-build`. C'est la dernière story de l'epic 2, et elle bloque l'epic 4.
