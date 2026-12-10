@@ -30,14 +30,14 @@ from tests.conftest import BASE_URL, PASSWORD, execute, query
 MIGRATION_ESSAI = '''"""Table de test
 
 Revision ID: 9999
-Revises: 0011
+Revises: 0012
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "9999"
-down_revision = "0011"
+down_revision = "0012"
 branch_labels = None
 depends_on = None
 
@@ -83,7 +83,7 @@ def base_a_jour(database_path: Path) -> Path:
 
 @pytest.fixture
 def migration_due(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Les migrations réelles plus une 9999 : une base à jour (0011) n'est plus à head."""
+    """Les migrations réelles plus une 9999 : une base à jour (0012) n'est plus à head."""
     scripts = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, scripts, ignore=shutil.ignore_patterns("__pycache__"))
     (scripts / "versions" / "9999_essai.py").write_text(MIGRATION_ESSAI, encoding="utf-8")
@@ -109,10 +109,10 @@ def test_migration_due_copie_puis_migre(base_a_jour: Path, migration_due: Path) 
     assert len(copies) == 1
     copie = copies[0]
     assert copie.parent == base_a_jour.parent / "backups"
-    assert copie.name.startswith("pre-migration-0011-")
+    assert copie.name.startswith("pre-migration-0012-")
     assert copie.name.endswith("Z.sqlite")
     # La copie est cohérente et à l'ancienne révision ; la base est migrée.
-    assert _revision(copie) == "0011"
+    assert _revision(copie) == "0012"
     assert query(copie, "SELECT username FROM account") == [("julien",)]
     assert "essai" not in _tables(copie)
     assert _revision(base_a_jour) == "9999"
@@ -156,7 +156,7 @@ def test_copie_impossible_la_migration_n_a_pas_lieu(
     with pytest.raises(MigrationBackupError, match="Migration annulée"):
         _upgrade(base_a_jour)
 
-    assert _revision(base_a_jour) == "0011"
+    assert _revision(base_a_jour) == "0012"
     assert "essai" not in _tables(base_a_jour)
     assert base_a_jour.read_bytes() == avant
 
@@ -171,7 +171,7 @@ def test_copie_impossible_le_serveur_ne_demarre_pas(
         with TestClient(application, base_url=BASE_URL):
             pass
 
-    assert _revision(base_a_jour) == "0011"
+    assert _revision(base_a_jour) == "0012"
 
 
 def test_demarrage_du_serveur_sauvegarde_avant_migration(
@@ -208,7 +208,7 @@ def test_la_cli_s_arrete_si_la_copie_echoue(
     assert main(RESET) == 1
 
     assert "Migration annulée" in capsys.readouterr().err
-    assert _revision(base_a_jour) == "0011"
+    assert _revision(base_a_jour) == "0012"
 
 
 def test_base_a_une_revision_inconnue_aucune_copie(base_a_jour: Path) -> None:

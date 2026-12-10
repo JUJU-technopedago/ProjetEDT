@@ -97,7 +97,7 @@ function fakeServer({ configured = false, logo = false, others = [] as (typeof N
         holiday_zone: 'metropole',
         load: { source: 'calendrier.api.gouv.fr', official: true, consulted_at: '2026-11-29T10:00:00Z', failed_source: null },
         holidays: [
-          { date: `${year}-07-14`, name: '14 juillet', origin: 'source', key: `${year}-07-14`, corrected: false, to_confirm: false },
+          { date: `${year}-07-14`, name: '14 juillet', origin: 'source', key: `${year}-07-14`, corrected: false, to_confirm: false, kind: 'holiday' },
         ],
         deleted: [],
         reminders: [],
@@ -256,6 +256,20 @@ describe('onglets', () => {
     expect(server.holidayYears).toEqual([year])
     const tab = await screen.findByRole('tab', { name: `Jours fériés, terminé, 1 jour férié en ${year}` })
     expect(tab.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('Jours fériés : le résumé compte séparément les jours travaillés exceptionnels', async () => {
+    const server = fakeServer({ configured: true })
+    server.tabOverrides['jours-feries'] = {
+      tab: 'jours-feries',
+      state: 'done',
+      summary: { code: 'ONGLET_JOURS_FERIES_ET_TRAVAILLES_FAIT', params: { count: 11, workdays: 6, year: 2026 } },
+    }
+    renderApp('/e/1/etablissement?onglet=salles')
+
+    expect(
+      await screen.findByRole('tab', { name: 'Jours fériés, terminé, 11 jours fériés et 6 jours travaillés en 2026' }),
+    ).toBeTruthy()
   })
 
   it('changer de zone dans Réglages : Jours fériés relit la liste', async () => {

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { dateGroup, dateText, typeDate } from '@/test/date-field'
 import { json, mockApi, renderWithProviders } from '@/test/http'
@@ -13,8 +14,9 @@ type Holiday = {
   key: string
   corrected: boolean
   to_confirm: boolean
+  kind: 'holiday' | 'workday'
 }
-type Deleted = { key: string; name: string; date: string }
+type Deleted = { key: string; name: string; date: string; kind: 'holiday' | 'workday' }
 type Load = { source: string; official: boolean; consulted_at: string; failed_source: string | null }
 type Call = { method: string; path: string; search: string; body: unknown }
 
@@ -27,6 +29,7 @@ const source = (date: string, name: string, extra: Partial<Holiday> = {}): Holid
   key: date,
   corrected: false,
   to_confirm: false,
+  kind: 'holiday',
   ...extra,
 })
 
@@ -61,6 +64,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  // Le magasin de Sonner est global : un Toast resté d'un test (« Pont : ajout effectué. »)
+  // reparaîtrait dans le Toaster du test suivant.
+  toast.dismiss()
 })
 
 /**
@@ -139,7 +145,12 @@ function fakeHolidays({
       return json(200, list(year))
     }
     if (request.method === 'POST' && sub === '/manual') {
-      const { start_date, end_date, name } = body as { start_date: string; end_date: string | null; name: string }
+      const { start_date, end_date, name, kind } = body as {
+        start_date: string
+        end_date: string | null
+        name: string
+        kind?: Holiday['kind']
+      }
       const days = [start_date]
       if (end_date) {
         for (let day = start_date; day < end_date; ) {
@@ -153,7 +164,15 @@ function fakeHolidays({
       for (const day of days) {
         const index = target.findIndex((h) => h.date === day)
         if (index >= 0) target.splice(index, 1)
-        target.push({ date: day, name: name.trim(), origin: 'manual', key: day, corrected: false, to_confirm: false })
+        target.push({
+          date: day,
+          name: name.trim(),
+          origin: 'manual',
+          key: day,
+          corrected: false,
+          to_confirm: false,
+          kind: kind ?? 'holiday',
+        })
       }
       return json(200, list(yearOf(start_date)))
     }
@@ -189,7 +208,8 @@ function fakeHolidays({
       }
     } else if (request.method === 'DELETE') {
       const [gone] = target.splice(index, 1)
-      if (origin === 'source') removed.push({ key: gone.key, name: originals.get(gone.key)?.name ?? gone.name, date: gone.key })
+      if (origin === 'source')
+        removed.push({ key: gone.key, name: originals.get(gone.key)?.name ?? gone.name, date: gone.key, kind: gone.kind })
     } else if (request.method === 'PUT') {
       const { name, date } = body as { name: string; date: string }
       target[index] = {
@@ -309,7 +329,7 @@ describe('saisie manuelle', () => {
     await screen.findByText('14 juillet')
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await typeDate(user, form, 'Jour', '07/05/2027')
     await user.type(within(form).getByLabelText('Nom'), "Pont de l'Ascension")
     await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
@@ -321,7 +341,7 @@ describe('saisie manuelle', () => {
       body: { start_date: '2027-05-07', end_date: null, name: "Pont de l'Ascension" },
     })
     expect(within(row("Pont de l'Ascension")).getByText('Ajouté à la main')).toBeTruthy()
-    expect(screen.queryByRole('form', { name: 'Ajouter un jour férié' })).toBeNull()
+    expect(screen.queryByRole('form', { name: 'Ajouter un jour férié ou travaillé' })).toBeNull()
   })
 
   it('ajouter une période : huit jours « Ajouté à la main »', async () => {
@@ -331,7 +351,7 @@ describe('saisie manuelle', () => {
     await screen.findByText('14 juillet')
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await user.click(within(form).getByLabelText('Une période'))
     await typeDate(user, form, 'Du', '24/12/2027')
     await typeDate(user, form, 'Au', '31/12/2027')
@@ -339,7 +359,7 @@ describe('saisie manuelle', () => {
     await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
 
     await screen.findByText('Fermeture de Noël : ajout effectué.')
-    expect(server.calls.at(-1)?.body).toEqual({ start_date: '2027-12-24', end_date: '2027-12-31', name: 'Fermeture de Noël' })
+    expect(server.calls.at(-1)?.body).toEqual({ start_date: '2027-12-24', end_date: '2027-12-31', name: 'Fermeture de Noël', kind: 'holiday' })
     expect(screen.getAllByText('Fermeture de Noël')).toHaveLength(8)
     expect(screen.getAllByText('Ajouté à la main')).toHaveLength(8)
   })
@@ -351,7 +371,7 @@ describe('saisie manuelle', () => {
     await screen.findByText('14 juillet')
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await user.click(within(form).getByLabelText('Une période'))
     await typeDate(user, form, 'Du', '24/12/2027')
     expect(dateText(form, 'Au')).toBe('24/12/2027')
@@ -369,7 +389,7 @@ describe('saisie manuelle', () => {
     server.next = { status: 404, code: 'RESSOURCE_INTROUVABLE', params: {} }
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await user.type(within(form).getByLabelText('Nom'), 'Pont')
     await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
 
@@ -385,7 +405,7 @@ describe('saisie manuelle', () => {
     server.next = { status: 422, code: 'NOM_FERIE_INVALIDE', params: { field: 'name', max_length: 80 } }
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
 
     const nom = within(form).getByLabelText('Nom')
@@ -401,7 +421,7 @@ describe('saisie manuelle', () => {
     server.next = { status: 422, code: 'PERIODE_FERIE_INVALIDE', params: { field: 'end_date', max_days: 366 } }
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await user.click(within(form).getByLabelText('Une période'))
     await user.type(within(form).getByLabelText('Nom'), 'Fermeture')
     await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
@@ -437,7 +457,7 @@ describe('saisie manuelle', () => {
 
   it('« Rétablir » une date de la source supprimée', async () => {
     const server = fakeHolidays()
-    server.deleted[2027] = [{ key: '2027-07-14', name: '14 juillet', date: '2027-07-14' }]
+    server.deleted[2027] = [{ key: '2027-07-14', name: '14 juillet', date: '2027-07-14', kind: 'holiday' }]
     server.years[2027] = server.years[2027].filter((h) => h.key !== '2027-07-14')
     renderPanel()
     const user = userEvent.setup()
@@ -525,7 +545,7 @@ describe('saisie manuelle', () => {
     const before = server.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await typeDate(user, form, 'Jour', '31/12/2027')
     await user.type(within(form).getByLabelText('Nom'), 'Fermeture')
     await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
@@ -574,7 +594,7 @@ describe('saisie manuelle', () => {
     await typeDate(user, form, 'Date', '01/05/2027')
     await user.click(within(form).getByRole('button', { name: 'Enregistrer' }))
 
-    expect(await within(form).findByText('Un autre jour férié tombe déjà ce jour-là.')).toBeTruthy()
+    expect(await within(form).findByText('Un autre jour férié ou jour travaillé tombe déjà ce jour-là.')).toBeTruthy()
     expect(dateGroup(form, 'Date').getAttribute('aria-invalid')).toBe('true')
   })
 })
@@ -587,7 +607,7 @@ describe('format de saisie des dates', () => {
     await screen.findByText('14 juillet')
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     expect(dateText(form, 'Jour')).toBe('2027/01/01')
     expect(within(form).getByText('AAAA/MM/JJ')).toBeTruthy()
     await typeDate(user, form, 'Jour', '2027/05/07')
@@ -595,7 +615,7 @@ describe('format de saisie des dates', () => {
     await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
 
     await screen.findByText('Pont : ajout effectué.')
-    expect(server.calls.at(-1)?.body).toEqual({ start_date: '2027-05-07', end_date: null, name: 'Pont' })
+    expect(server.calls.at(-1)?.body).toEqual({ start_date: '2027-05-07', end_date: null, name: 'Pont', kind: 'holiday' })
   })
 
   const INCOMPLETE = 'Date incomplète ou inexistante : saisir une date au format JJ/MM/AAAA.'
@@ -608,7 +628,7 @@ describe('format de saisie des dates', () => {
     const before = server.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     const segments = within(dateGroup(form, 'Jour')).getAllByRole('spinbutton')
     await user.click(segments[1])
     await user.keyboard('{Backspace}')
@@ -631,7 +651,7 @@ describe('format de saisie des dates', () => {
     const before = server.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
-    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié' })
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
     await user.click(within(form).getByLabelText('Une période'))
     await user.click(within(dateGroup(form, 'Au')).getAllByRole('spinbutton')[0])
     await user.keyboard('{Backspace}')
@@ -756,5 +776,116 @@ describe('dates à confirmer', () => {
 
     expect(await screen.findByText('mercredi 7 avril')).toBeTruthy()
     expect(server.calls.at(-1)).toMatchObject({ method: 'POST', path: `${BASE}/source/2027-04-08/shift`, body: { days: -1 } })
+  })
+})
+
+describe('jours travaillés exceptionnels', () => {
+  const CHINE_2027: Holiday[] = [
+    source('2027-01-01', "New Year's Day"),
+    source('2027-02-06', '', { kind: 'workday' }),
+    source('2027-02-11', 'Chinese New Year'),
+    source('2027-02-20', 'Rattrapage', { kind: 'workday', to_confirm: true }),
+  ]
+
+  it('badge « Jour travaillé » et origine dans le même tableau, triés par date', async () => {
+    fakeHolidays({ holidays: CHINE_2027, country: 'CN' })
+    renderPanel()
+    await screen.findByText("New Year's Day")
+
+    expect(rows().map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual([
+      'vendredi 1 janvier',
+      'samedi 6 février',
+      'jeudi 11 février',
+      'samedi 20 février',
+    ])
+    const sansNom = rows()[1]
+    // Sans nom : « Jour travaillé » (badge : icône et libellé), avec son origine.
+    expect(within(sansNom).getByText('Jour travaillé')).toBeTruthy()
+    expect(within(sansNom).getByText('Source officielle')).toBeTruthy()
+    expect(within(row('Rattrapage')).getByText('Jour travaillé')).toBeTruthy()
+    expect(within(row("New Year's Day")).queryByText('Jour travaillé')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Actions pour Jour travaillé le samedi 6 février' })).toBeTruthy()
+  })
+
+  it('ni « Confirmer » ni « Décaler d’un jour » sur un jour travaillé', async () => {
+    fakeHolidays({ holidays: CHINE_2027, country: 'CN' })
+    renderPanel()
+    await screen.findByText('Rattrapage')
+
+    expect(within(row('Rattrapage')).queryByText('À confirmer')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Confirmer/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Décaler/ })).toBeNull()
+  })
+
+  it('ajouter un jour travaillé sans nom', async () => {
+    const server = fakeHolidays({ holidays: CHINE_2027, country: 'CN' })
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText("New Year's Day")
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
+    expect(within(form).getByLabelText('Nom')).toBeTruthy()
+    await user.click(within(form).getByLabelText('Jour travaillé'))
+    expect(within(form).getByLabelText('Nom (facultatif)')).toBeTruthy()
+    await typeDate(user, form, 'Jour', '30/01/2027')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    expect(await screen.findByText('Jour travaillé : ajout effectué.')).toBeTruthy()
+    expect(server.calls.at(-1)).toMatchObject({
+      method: 'POST',
+      path: `${BASE}/manual`,
+      body: { start_date: '2027-01-30', end_date: null, name: '', kind: 'workday' },
+    })
+    const ajoute = rows().find((r) => within(r).queryByText('samedi 30 janvier'))!
+    expect(within(ajoute).getByText('Jour travaillé')).toBeTruthy()
+    expect(within(ajoute).getByText('Ajouté à la main')).toBeTruthy()
+  })
+
+  it('un jour férié reste le choix par défaut du formulaire', async () => {
+    const server = fakeHolidays()
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText('14 juillet')
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter un jour férié' }))
+    const form = await screen.findByRole('form', { name: 'Ajouter un jour férié ou travaillé' })
+    expect((within(form).getByLabelText('Jour férié') as HTMLInputElement).checked).toBe(true)
+    await typeDate(user, form, 'Jour', '07/05/2027')
+    await user.type(within(form).getByLabelText('Nom'), 'Pont')
+    await user.click(within(form).getByRole('button', { name: 'Ajouter' }))
+
+    await screen.findByText('Pont : ajout effectué.')
+    expect(server.calls.at(-1)).toMatchObject({ body: { kind: 'holiday' } })
+  })
+
+  it('corriger un jour travaillé : le nom est facultatif', async () => {
+    fakeHolidays({ holidays: CHINE_2027, country: 'CN' })
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText("New Year's Day")
+
+    const menu = await openMenu(user, /Actions pour Jour travaillé le samedi 6 février/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Corriger' }))
+
+    const form = await screen.findByRole('form', { name: 'Corriger Jour travaillé' })
+    expect(within(form).getByLabelText('Nom (facultatif)')).toBeTruthy()
+    expect(within(form).queryByLabelText('Nom')).toBeNull()
+  })
+
+  it('jour travaillé supprimé : ligne grisée « Supprimé » avec « Rétablir »', async () => {
+    fakeHolidays({ holidays: CHINE_2027, country: 'CN' })
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByText("New Year's Day")
+
+    const menu = await openMenu(user, /Actions pour Jour travaillé le samedi 6 février/)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Supprimer' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Supprimer Jour travaillé ?')).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+
+    expect(await screen.findByRole('button', { name: 'Rétablir Jour travaillé le samedi 6 février' })).toBeTruthy()
+    expect(screen.getByText('Supprimé')).toBeTruthy()
   })
 })

@@ -974,7 +974,12 @@ def _zone_key(holiday_zone: str | None) -> str:
 
 def _override(row: HolidayOverrideRow) -> HolidayOverride:
     return HolidayOverride(
-        date=row.date, manual=row.manual, action=row.action, name=row.name, new_date=row.new_date
+        date=row.date,
+        manual=row.manual,
+        action=row.action,
+        name=row.name,
+        new_date=row.new_date,
+        kind=row.kind,
     )
 
 
@@ -1007,7 +1012,9 @@ class SqlHolidayRepository:
             source=row.source,
             consulted_at=row.consulted_at,
             failed_source=row.failed_source,
-            holidays=tuple(SourceHoliday(h.date, h.name, h.estimated) for h in holidays),
+            holidays=tuple(
+                SourceHoliday(h.date, h.name, h.estimated, h.kind) for h in holidays
+            ),
         )
 
     def get_load(
@@ -1046,6 +1053,7 @@ class SqlHolidayRepository:
                     date=holiday.date,
                     name=holiday.name,
                     estimated=holiday.estimated,
+                    kind=holiday.kind,
                 )
                 for holiday in load.holidays
             )
@@ -1102,6 +1110,7 @@ class SqlHolidayRepository:
                     action=o.action,
                     name=o.name,
                     new_date=o.new_date,
+                    kind=o.kind,
                 )
                 for o in upsert
             )

@@ -805,6 +805,11 @@ export interface components {
              * Format: date
              */
             key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "holiday" | "workday";
             /** Name */
             name: string;
         };
@@ -856,12 +861,19 @@ export interface components {
         };
         /**
          * HolidayAddRequest
-         * @description « Un jour » (``end_date`` nul) ou « Une période » (du … au …, bornes comprises),
-         *     avec un nom libre obligatoire.
+         * @description « Un jour » (``end_date`` nul) ou « Une période » (du … au …, bornes comprises) :
+         *     jour férié (``kind`` par défaut, nom libre obligatoire) ou jour travaillé exceptionnel
+         *     (nom facultatif).
          */
         HolidayAddRequest: {
             /** End Date */
             end_date?: string | null;
+            /**
+             * Kind
+             * @default holiday
+             * @enum {string}
+             */
+            kind: "holiday" | "workday";
             /** Name */
             name: string | null;
             /**
@@ -893,7 +905,8 @@ export interface components {
          * HolidayResponse
          * @description Jour férié effectif. ``key`` : date d'origine (de la source, ou de l'ajout à la main)
          *     à passer aux routes de correction ; ``corrected`` : mention « Corrigé » ;
-         *     ``to_confirm`` : fête lunaire dont la date est estimée.
+         *     ``to_confirm`` : fête lunaire dont la date est estimée ; ``kind`` : jour férié ou jour
+         *     travaillé exceptionnel (``name`` vide possible, jamais « à confirmer »).
          */
         HolidayResponse: {
             /** Corrected */
@@ -908,6 +921,11 @@ export interface components {
              * Format: date
              */
             key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "holiday" | "workday";
             /** Name */
             name: string;
             /**

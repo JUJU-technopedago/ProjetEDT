@@ -1,4 +1,5 @@
-"""Story 2.6 : charger et corriger les jours fériés.
+"""Story 2.6 : charger et corriger les jours fériés (et story 2.10 : jours travaillés
+exceptionnels, en fin de fichier).
 
 Une ligne de la matrice par test ; adaptateurs sur des réponses enregistrées
 (``tests/fixtures/holidays``), servies par ``httpx.MockTransport`` : aucun appel réseau.
@@ -7,7 +8,8 @@ Règles du domaine (``effective``), isolation, colonnes exactes des trois tables
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import sqlite3
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -15,9 +17,11 @@ from typing import Any
 import holidays as python_holidays
 import httpx
 import pytest
+from alembic import command
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from edt.adapters.db.engine import alembic_config, create_sqlite_engine, upgrade_database
 from edt.adapters.holidays.france import FranceGovernmentSource
 from edt.adapters.holidays.japan import JapanCabinetOfficeSource, parse_csv
 from edt.adapters.holidays.python_holidays import (
@@ -27,16 +31,19 @@ from edt.adapters.holidays.python_holidays import (
     supported_countries,
 )
 from edt.domain.codes import Code
-from edt.domain.establishment import EstablishmentRuleError
+from edt.domain.establishment import EstablishmentRuleError, EstablishmentSettings, tab_statuses
 from edt.domain.holidays import (
     ACTION_ADD,
     ACTION_CONFIRM,
     ACTION_CORRECT,
     ACTION_DELETE,
+    KIND_HOLIDAY,
+    KIND_WORKDAY,
     HolidayLoad,
     HolidayOverride,
     DeletedHoliday,
     SourceHoliday,
+    clean_holiday_name,
     deleted,
     effective,
     period_dates,
@@ -44,7 +51,7 @@ from edt.domain.holidays import (
     to_confirm_block,
 )
 from edt.domain.ports import HolidaySourceUnavailableError, HolidayYearNotCoveredError
-from tests.conftest import query
+from tests.conftest import execute, query
 from tests.test_establishments import _introuvable
 from tests.test_rooms import _cli, lyon  # noqa: F401  (fixture)
 from tests.test_teachers import _introuvable_ressource, deux_etablissements  # noqa: F401
@@ -456,6 +463,7 @@ def test_colonnes_exactes(lyon: TestClient, database_path: Path) -> None:  # noq
         "date",
         "name",
         "estimated",
+        "kind",
     ]
     assert _colonnes(database_path, "holiday_override") == [
         "id",
@@ -467,6 +475,7 @@ def test_colonnes_exactes(lyon: TestClient, database_path: Path) -> None:  # noq
         "action",
         "name",
         "new_date",
+        "kind",
     ]
 
 
@@ -493,6 +502,7 @@ def test_france_premiere_ouverture(
         "key": "2027-01-01",
         "corrected": False,
         "to_confirm": False,
+        "kind": "holiday",
     }
     assert query(
         database_path,
@@ -619,6 +629,7 @@ def test_ajout_d_un_jour(lyon_fr: TestClient) -> None:
         "key": "2027-05-07",
         "corrected": False,
         "to_confirm": False,
+        "kind": "holiday",
     }
 
 
@@ -663,6 +674,7 @@ def test_corriger_le_nom_d_une_date_source(lyon_fr: TestClient) -> None:
         "key": "2027-07-14",
         "corrected": True,
         "to_confirm": False,
+        "kind": "holiday",
     }
 
 
@@ -683,6 +695,7 @@ def test_decaler_d_un_jour(dubai: TestClient) -> None:
         "key": "2027-06-06",
         "corrected": True,
         "to_confirm": False,
+        "kind": "holiday",
     }
 
 
@@ -872,6 +885,7 @@ def test_decaler_d_un_jour_route_shift(dubai: TestClient) -> None:
         "key": "2027-06-06",
         "corrected": True,
         "to_confirm": False,
+        "kind": "holiday",
     }
 
 
@@ -959,7 +973,7 @@ def test_retablir_une_date_supprimee(lyon_fr: TestClient, database_path: Path) -
     _annee(lyon_fr)
     supprime = lyon_fr.delete(f"{_url()}/source/2027-07-14").json()
     assert supprime["deleted"] == [
-        {"key": "2027-07-14", "name": "14 juillet", "date": "2027-07-14"}
+        {"key": "2027-07-14", "name": "14 juillet", "date": "2027-07-14", "kind": "holiday"}
     ]
 
     response = lyon_fr.delete(f"{_url()}/source/2027-07-14/override")
@@ -974,6 +988,7 @@ def test_retablir_une_date_supprimee(lyon_fr: TestClient, database_path: Path) -
         "key": "2027-07-14",
         "corrected": False,
         "to_confirm": False,
+        "kind": "holiday",
     }
     assert _overrides(database_path) == []
     # Plus de correction : 404.
@@ -1304,3 +1319,423 @@ def test_france_inchangee(lyon: TestClient, sources: Sources) -> None:  # noqa: 
         "https://calendrier.api.gouv.fr/jours-feries/alsace-moselle/2027.json"
     ]
     assert {"2027-03-26", "2027-12-26"} <= set(_dates(liste))
+
+
+# --- Story 2.10 : jours travaillés exceptionnels ---------------------------------------------
+
+CN_TRAVAILLES_2026 = [
+    "2026-01-04",
+    "2026-02-14",
+    "2026-02-28",
+    "2026-05-09",
+    "2026-09-20",
+    "2026-10-10",
+]
+
+
+@pytest.fixture
+def pekin(lyon: TestClient) -> TestClient:  # noqa: F811
+    _regler(lyon, "CN")
+    return lyon
+
+
+def _travailles(liste: dict[str, Any]) -> list[dict[str, Any]]:
+    return [h for h in liste["holidays"] if h["kind"] == "workday"]
+
+
+def _ajouter_sorte(
+    client: TestClient, debut: str, fin: str | None, nom: object, sorte: str, eid: int = 1
+) -> httpx.Response:
+    return client.post(
+        f"{_url(eid)}/manual",
+        json={"start_date": debut, "end_date": fin, "name": nom, "kind": sorte},
+    )
+
+
+def test_python_holidays_jours_travailles_de_l_annee_seulement() -> None:
+    """python-holidays mêle d'autres années (2001, 2005…) : seules celles de 2026 restent."""
+    dates = PythonHolidaysSource().fetch("CN", None, 2026)
+
+    travailles = [h for h in dates if h.kind == KIND_WORKDAY]
+    assert [h.date.isoformat() for h in travailles] == CN_TRAVAILLES_2026
+    assert all(h.name == "" and h.estimated is False for h in travailles)
+    assert all(h.kind == KIND_HOLIDAY for h in dates if h.name)
+    assert [h.date for h in dates] == sorted(h.date for h in dates)
+    assert not [h for h in PythonHolidaysSource().fetch("CN", None, 2027) if h.kind == KIND_WORKDAY]
+    assert not [
+        h for h in PythonHolidaysSource().fetch("FR", "metropole", 2027) if h.kind == KIND_WORKDAY
+    ]
+
+
+def test_effective_jours_travailles() -> None:
+    load = replace(
+        _LOAD,
+        holidays=(
+            SourceHoliday(date(2027, 7, 14), "14 juillet"),
+            SourceHoliday(date(2027, 2, 6), "", kind=KIND_WORKDAY),
+            SourceHoliday(date(2027, 9, 25), "", estimated=True, kind=KIND_WORKDAY),
+        ),
+    )
+    overrides = [
+        HolidayOverride(date(2027, 1, 30), True, ACTION_ADD, "", kind=KIND_WORKDAY),
+        HolidayOverride(date(2027, 2, 6), False, ACTION_CORRECT, "", date(2027, 2, 7)),
+    ]
+
+    liste = {h.date: h for h in effective(2027, load, overrides)}
+
+    assert liste[date(2027, 1, 30)].kind == KIND_WORKDAY
+    assert liste[date(2027, 1, 30)].origin == "manual" and liste[date(2027, 1, 30)].name == ""
+    # La correction d'une date de la source hérite de sa sorte.
+    assert liste[date(2027, 2, 7)].kind == KIND_WORKDAY and liste[date(2027, 2, 7)].corrected
+    # Un jour travaillé n'est jamais « à confirmer ».
+    assert liste[date(2027, 9, 25)].to_confirm is False
+    assert liste[date(2027, 7, 14)].kind == KIND_HOLIDAY
+    # Un férié sans nom reste ignoré ; le nom est facultatif pour un jour travaillé seulement.
+    sans_nom = HolidayOverride(date(2027, 3, 1), True, ACTION_ADD, "")
+    assert date(2027, 3, 1) not in {h.date for h in effective(2027, load, [sans_nom])}
+    assert clean_holiday_name("  ", KIND_WORKDAY) == ""
+    with pytest.raises(EstablishmentRuleError):
+        clean_holiday_name("  ", KIND_HOLIDAY)
+
+
+def test_onglet_compte_les_deux_sortes() -> None:
+    reglages = EstablishmentSettings("Alliance", "CN", None, 0, 30, "DD/MM/YYYY")
+    avec = tab_statuses(
+        reglages, room_count=0, course_type_count=0, teacher_count=0, holidays=(2026, 22, 6)
+    )[4]
+    sans = tab_statuses(
+        reglages, room_count=0, course_type_count=0, teacher_count=0, holidays=(2027, 11, 0)
+    )[4]
+
+    assert (avec.summary_code, avec.summary_params) == (
+        Code.ONGLET_JOURS_FERIES_ET_TRAVAILLES_FAIT,
+        {"count": 22, "workdays": 6, "year": 2026},
+    )
+    assert (sans.summary_code, sans.summary_params) == (
+        Code.ONGLET_JOURS_FERIES_FAIT,
+        {"count": 11, "year": 2027},
+    )
+
+
+def test_chine_2026(pekin: TestClient) -> None:
+    liste = _annee(pekin, 2026)
+
+    assert _dates(liste) == sorted(_dates(liste))
+    travailles = _travailles(liste)
+    assert [h["date"] for h in travailles] == CN_TRAVAILLES_2026
+    assert travailles[0] == {
+        "date": "2026-01-04",
+        "name": "",
+        "origin": "source",
+        "key": "2026-01-04",
+        "corrected": False,
+        "to_confirm": False,
+        "kind": "workday",
+    }
+    assert liste["load"]["source"] == "python-holidays"
+    assert len(liste["holidays"]) - len(travailles) == 22
+
+
+def test_chine_annee_non_publiee(pekin: TestClient) -> None:
+    liste = _annee(pekin, 2027)
+
+    assert liste["holidays"] and _travailles(liste) == []
+
+
+def test_france_sans_jour_travaille(lyon_fr: TestClient) -> None:
+    liste = _annee(lyon_fr)
+
+    assert len(liste["holidays"]) == 11 and _travailles(liste) == []
+
+
+@pytest.mark.parametrize("nom", [None, "", "   "])
+def test_ajout_d_un_jour_travaille_sans_nom(
+    pekin: TestClient, database_path: Path, nom: object
+) -> None:
+    _annee(pekin)
+
+    response = _ajouter_sorte(pekin, "2027-01-30", None, nom, "workday")
+
+    assert response.status_code == 200, response.text
+    assert _par_date(response.json())["2027-01-30"] == {
+        "date": "2027-01-30",
+        "name": "",
+        "origin": "manual",
+        "key": "2027-01-30",
+        "corrected": False,
+        "to_confirm": False,
+        "kind": "workday",
+    }
+    assert query(database_path, "SELECT kind, action FROM holiday_override") == [
+        ("workday", "add")
+    ]
+
+
+def test_ajout_d_un_jour_travaille_nomme(pekin: TestClient) -> None:
+    _annee(pekin)
+
+    response = _ajouter_sorte(pekin, "2027-01-30", None, " Rattrapage ", "workday")
+
+    assert response.status_code == 200, response.text
+    assert _par_date(response.json())["2027-01-30"]["name"] == "Rattrapage"
+
+
+def test_ajout_d_un_ferie_par_defaut_nom_obligatoire(pekin: TestClient) -> None:
+    _annee(pekin)
+    # Sans ``kind`` : un jour férié, dont le nom reste obligatoire.
+    _refus(_ajouter(pekin, "2027-01-30", None, ""), "NOM_FERIE_INVALIDE", "name")
+    assert pekin.post(
+        f"{_url()}/manual", json={"start_date": "2027-01-30", "name": "X", "kind": "autre"}
+    ).status_code == 422
+
+
+def test_jour_travaille_sur_un_ferie_existant(pekin: TestClient, database_path: Path) -> None:
+    _annee(pekin)
+
+    response = _ajouter_sorte(pekin, "2027-01-01", None, None, "workday")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "DATE_FERIE_OCCUPEE"
+    assert response.json()["params"] == {"field": "date", "date": "2027-01-01"}
+    assert query(database_path, "SELECT count(*) FROM holiday_override") == [(0,)]
+
+
+def test_ferie_sur_un_jour_travaille_existant(pekin: TestClient) -> None:
+    _annee(pekin, 2026)
+
+    response = pekin.post(
+        f"{_url()}/manual",
+        json={"start_date": "2026-01-03", "end_date": "2026-01-05", "name": "Fermeture"},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["params"]["date"] == "2026-01-04"
+
+
+def test_corriger_un_jour_travaille_vers_un_ferie(pekin: TestClient) -> None:
+    _annee(pekin, 2026)
+
+    response = pekin.put(f"{_url()}/source/2026-02-14", json={"name": "", "date": "2026-02-16"})
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "DATE_FERIE_OCCUPEE"
+
+
+def test_supprimer_un_jour_travaille_garde_apres_recharger(
+    pekin: TestClient, database_path: Path
+) -> None:
+    _annee(pekin, 2026)
+
+    supprime = pekin.delete(f"{_url()}/source/2026-01-04")
+
+    assert supprime.status_code == 200, supprime.text
+    assert supprime.json()["deleted"] == [
+        {"key": "2026-01-04", "name": "", "date": "2026-01-04", "kind": "workday"}
+    ]
+    recharge = pekin.post(f"{_url()}/reload", params={"year": 2026}).json()
+    assert "2026-01-04" not in _dates(recharge)
+    assert [d["date"] for d in recharge["deleted"]] == ["2026-01-04"]
+    assert query(database_path, "SELECT action, kind FROM holiday_override") == [
+        ("delete", "workday")
+    ]
+    # « Rétablir » : la date de la source revient telle qu'elle a été chargée.
+    retabli = pekin.delete(f"{_url()}/source/2026-01-04/override").json()
+    assert _par_date(retabli)["2026-01-04"]["kind"] == "workday"
+    assert retabli["deleted"] == []
+
+
+def test_deplacer_un_jour_travaille_garde_apres_recharger(pekin: TestClient) -> None:
+    _annee(pekin, 2026)
+
+    response = pekin.put(f"{_url()}/source/2026-02-14", json={"name": "", "date": "2026-02-15"})
+
+    assert response.status_code == 200, response.text
+    attendu = {
+        "date": "2026-02-15",
+        "name": "",
+        "origin": "source",
+        "key": "2026-02-14",
+        "corrected": True,
+        "to_confirm": False,
+        "kind": "workday",
+    }
+    assert _par_date(response.json())["2026-02-15"] == attendu
+    assert "2026-02-14" not in _dates(response.json())
+    recharge = pekin.post(f"{_url()}/reload", params={"year": 2026}).json()
+    assert _par_date(recharge)["2026-02-15"] == attendu
+    # « Revenir à la source ».
+    revenu = pekin.delete(f"{_url()}/source/2026-02-14/override").json()
+    assert _par_date(revenu)["2026-02-14"]["corrected"] is False
+    assert "2026-02-15" not in _dates(revenu)
+
+
+def test_modifier_un_jour_travaille_ajoute_garde_sa_sorte(pekin: TestClient) -> None:
+    _annee(pekin)
+    _ajouter_sorte(pekin, "2027-01-30", None, None, "workday")
+
+    response = pekin.put(f"{_url()}/manual/2027-01-30", json={"name": "", "date": "2027-01-31"})
+
+    assert response.status_code == 200, response.text
+    assert _par_date(response.json())["2027-01-31"]["kind"] == "workday"
+    # Déplacé sur un jour férié : refusé, toutes sortes confondues.
+    occupe = pekin.put(f"{_url()}/manual/2027-01-31", json={"name": "", "date": "2027-01-01"})
+    assert occupe.status_code == 409, occupe.text
+
+
+def test_jour_travaille_ni_a_confirmer_ni_decalable(pekin: TestClient) -> None:
+    _annee(pekin, 2026)
+
+    decale = pekin.post(f"{_url()}/source/2026-01-04/shift", json={"days": 1})
+    confirme = pekin.post(f"{_url()}/source/2026-01-04/confirm")
+
+    # Sans effet, sans refus : un jour travaillé n'est jamais « à confirmer ».
+    assert decale.status_code == 200, decale.text
+    assert confirme.status_code == 200, confirme.text
+    for liste in (decale.json(), confirme.json()):
+        assert _par_date(liste)["2026-01-04"]["corrected"] is False
+        assert all(not h["to_confirm"] for h in _travailles(liste))
+
+
+def test_onglet_chine_compte_les_jours_travailles(app: FastAPI, pekin: TestClient) -> None:
+    """Année en cours fixée à 2026 : 22 jours fériés et 6 jours travaillés (CN, figé)."""
+    _aujourd_hui(app, date(2026, 3, 10))
+    app.state.establishment_service._clock = FixedClock(datetime(2026, 3, 10, 9, tzinfo=UTC))
+    _annee(pekin, 2026)
+
+    onglet = pekin.get("/api/establishments/1/tabs").json()[4]
+
+    assert onglet == {
+        "tab": "jours-feries",
+        "state": "done",
+        "summary": {
+            "code": "ONGLET_JOURS_FERIES_ET_TRAVAILLES_FAIT",
+            "params": {"count": 22, "workdays": 6, "year": 2026},
+        },
+    }
+
+
+def test_jour_travaille_sur_un_ferie_ajoute_a_la_main(pekin: TestClient) -> None:
+    _annee(pekin)
+    assert _ajouter(pekin, "2027-06-01", None, "Pont").status_code == 200
+
+    response = _ajouter_sorte(pekin, "2027-06-01", None, None, "workday")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "DATE_FERIE_OCCUPEE"
+    assert _par_date(_annee(pekin))["2027-06-01"]["kind"] == "holiday"
+
+
+def test_jour_travaille_ajoute_sur_un_jour_travaille_de_la_source(pekin: TestClient) -> None:
+    """Même sorte : l'ajout à la main prime sur la date de la source, comme pour un férié."""
+    _annee(pekin, 2026)
+
+    response = _ajouter_sorte(pekin, "2026-01-04", None, "Rattrapage", "workday")
+
+    assert response.status_code == 200, response.text
+    jour = _par_date(response.json())["2026-01-04"]
+    assert (jour["origin"], jour["kind"], jour["name"]) == ("manual", "workday", "Rattrapage")
+
+
+def test_retablir_un_jour_travaille_sur_un_ferie_ajoute_refuse(
+    pekin: TestClient, database_path: Path
+) -> None:
+    _annee(pekin, 2026)
+    assert pekin.delete(f"{_url()}/source/2026-01-04").status_code == 200
+    assert _ajouter(pekin, "2026-01-04", None, "Fermeture").status_code == 200
+    avant = query(database_path, "SELECT * FROM holiday_override ORDER BY id")
+
+    response = pekin.delete(f"{_url()}/source/2026-01-04/override")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "DATE_FERIE_OCCUPEE"
+    assert query(database_path, "SELECT * FROM holiday_override ORDER BY id") == avant
+
+
+def test_ajout_d_une_periode_ne_charge_pas_l_annee_suivante(
+    lyon_fr: TestClient, sources: Sources
+) -> None:
+    _annee(lyon_fr)
+    sources.requests.clear()
+
+    response = _ajouter(lyon_fr, "2027-12-30", "2028-01-02", "Fermeture")
+
+    assert response.status_code == 200, response.text
+    assert all("/2028" not in url for url in sources.requests)
+
+
+def test_jours_travailles_autre_etablissement(
+    deux_etablissements: tuple[TestClient, TestClient],  # noqa: F811
+    database_path: Path,
+) -> None:
+    julien, marie = deux_etablissements
+    _regler(julien, "CN", eid=1)
+    _regler(marie, "CN", eid=2)
+    assert _ajouter_sorte(marie, "2027-01-30", None, None, "workday", eid=2).status_code == 200
+    avant = query(database_path, "SELECT * FROM holiday_override")
+
+    _introuvable_ressource(
+        julien.put(f"{_url(1)}/manual/2027-01-30", json={"name": "", "date": "2027-01-31"})
+    )
+    _introuvable(_ajouter_sorte(julien, "2027-01-29", None, None, "workday", eid=2))
+
+    assert query(database_path, "SELECT * FROM holiday_override") == avant
+    assert _travailles(_annee(julien, eid=1)) == []
+    assert [h["date"] for h in _travailles(_annee(marie, eid=2))] == ["2027-01-30"]
+
+
+def test_migration_0012_lignes_existantes_jours_feries(database_path: Path) -> None:
+    """Dates et corrections existantes avant 0012 : des jours fériés ; le nom reste
+    obligatoire pour un férié, facultatif pour un jour travaillé."""
+    engine = create_sqlite_engine(database_path)
+    try:
+        config = alembic_config()
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "0011")
+        execute(
+            database_path,
+            "INSERT INTO establishment (name, created_at, updated_at) "
+            "VALUES ('Lyon', '2026-12-01 10:00:00', '2026-12-01 10:00:00')",
+        )
+        execute(
+            database_path,
+            "INSERT INTO holiday_load (establishment_id, country_code, holiday_zone, year, "
+            "source, consulted_at) VALUES (1, 'FR', 'metropole', 2027, 'x', '2026-12-01')",
+        )
+        execute(
+            database_path,
+            "INSERT INTO holiday (establishment_id, load_id, date, name, estimated) "
+            "VALUES (1, 1, '2027-07-14', '14 juillet', 0)",
+        )
+        execute(
+            database_path,
+            "INSERT INTO holiday_override (establishment_id, country_code, holiday_zone, date, "
+            "manual, action, name) VALUES (1, 'FR', 'metropole', '2027-06-01', 1, 'add', 'Pont')",
+        )
+        upgrade_database(engine)
+    finally:
+        engine.dispose()
+
+    assert query(database_path, "SELECT name, kind FROM holiday") == [("14 juillet", "holiday")]
+    assert query(database_path, "SELECT name, kind FROM holiday_override") == [("Pont", "holiday")]
+    execute(
+        database_path,
+        "INSERT INTO holiday (establishment_id, load_id, date, name, estimated, kind) "
+        "VALUES (1, 1, '2027-01-30', '', 0, 'workday')",
+    )
+    execute(
+        database_path,
+        "INSERT INTO holiday_override (establishment_id, country_code, holiday_zone, date, "
+        "manual, action, name, kind) VALUES (1, 'FR', 'metropole', '2027-01-31', 1, 'add', '', "
+        "'workday')",
+    )
+    for sql in (
+        "INSERT INTO holiday (establishment_id, load_id, date, name, estimated) "
+        "VALUES (1, 1, '2027-01-29', '', 0)",
+        "INSERT INTO holiday (establishment_id, load_id, date, name, estimated, kind) "
+        "VALUES (1, 1, '2027-01-28', 'X', 0, 'autre')",
+        "INSERT INTO holiday_override (establishment_id, country_code, holiday_zone, date, "
+        "manual, action, name) VALUES (1, 'FR', 'metropole', '2027-02-01', 1, 'add', '')",
+    ):
+        with pytest.raises(sqlite3.IntegrityError):
+            execute(database_path, sql)

@@ -66,3 +66,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-7-saisir-les-conges-et-les-absences-d-un-professeur.md`
   summary: Vérifier dans un vrai navigateur que le Toast « Annuler » reste cliquable au-dessus d'un `Sheet` modal (règle `[data-sonner-toaster] { pointer-events: auto }` de `index.css`).
   evidence: Le test jsdom passe avec `pointerEventsCheck: 0`, car jsdom ne lit pas `index.css` ; aucun banc e2e ou navigateur n'existe encore dans le dépôt.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-10-gerer-les-jours-travailles-exceptionnels.md`
+  summary: Tester la règle « le férié l'emporte » de l'adaptateur python-holidays quand une même date est à la fois fériée et dans `weekend_workdays` (instance simulée).
+  evidence: Sans le filtre `day not in taken`, le chargement casserait sur `uq_holiday_load_id` ; aucune paire réelle connue, donc aucun test actuel ne l'exerce.

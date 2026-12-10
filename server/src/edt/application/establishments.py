@@ -19,7 +19,7 @@ from edt.domain.establishment import (
     validate_settings,
 )
 from edt.domain.absence import absences_aligned
-from edt.domain.holidays import effective
+from edt.domain.holidays import KIND_WORKDAY, effective
 from edt.domain.unavailability import aligned
 from edt.domain.ports import (
     AbsenceRepository,
@@ -251,9 +251,10 @@ class EstablishmentService:
         """Régions ``(code, nom)`` du pays ; vide pour la France et un pays sans région."""
         return list(self._regions.get(country_code, ()))
 
-    def _holiday_summary(self, establishment: Establishment) -> tuple[int, int] | None:
-        """``(année en cours, nombre de jours fériés effectifs)`` si l'année en cours est
-        chargée pour le pays et la zone ; ne charge rien (aucun appel réseau)."""
+    def _holiday_summary(self, establishment: Establishment) -> tuple[int, int, int] | None:
+        """``(année en cours, jours fériés effectifs, jours travaillés exceptionnels
+        effectifs)`` si l'année en cours est chargée pour le pays et la zone ; ne charge rien
+        (aucun appel réseau)."""
         if establishment.country_code is None:
             return None
         year = self._clock.now().year
@@ -265,7 +266,9 @@ class EstablishmentService:
         overrides = self._holidays.list_overrides(
             establishment.id, establishment.country_code, establishment.holiday_zone, year
         )
-        return year, len(effective(year, load, overrides))
+        entries = effective(year, load, overrides)
+        workdays = sum(1 for entry in entries if entry.kind == KIND_WORKDAY)
+        return year, len(entries) - workdays, workdays
 
     def tabs(self, establishment: Establishment) -> list[TabStatus]:
         """État et résumé des cinq onglets de la page Établissement."""

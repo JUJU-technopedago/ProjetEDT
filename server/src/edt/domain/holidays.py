@@ -19,6 +19,16 @@ La liste effective d'une année vient de la seule fonction :func:`effective`. À
 date, un ajout à la main l'emporte sur une date corrigée, qui l'emporte sur une date de la
 source. Une correction dont la date d'origine n'est plus dans le chargement est ignorée.
 Les dates de la source supprimées (à rétablir) viennent de :func:`deleted`.
+
+Story 2.10 : chaque entrée a une **sorte** (``kind``) : jour férié (``holiday``) ou jour
+travaillé exceptionnel (``workday``, samedi ou dimanche travaillé en Chine…). Les deux sortes
+partagent le calendrier : un jour porte au plus une entrée, de l'une ou l'autre sorte. Un
+jour travaillé n'a pas forcément de nom (la source n'en donne pas) et n'est jamais « à
+confirmer ». Une correction d'une date de la source hérite de sa sorte.
+
+Règle de génération (epics 3–4, décision de Julien du 2026-12-10, option B) : un jour
+travaillé tombé un jour sans cours habituel n'ajoute aucune séance d'office ; il est proposé
+comme date candidate de rattrapage. Un jour travaillé qui a déjà des cours habituels les garde.
 """
 
 from __future__ import annotations
@@ -35,6 +45,10 @@ from edt.domain.establishment import EstablishmentRuleError
 SOURCE_FRANCE = "calendrier.api.gouv.fr"
 SOURCE_JAPAN = "www8.cao.go.jp"
 SOURCE_PYTHON_HOLIDAYS = "python-holidays"
+
+KIND_HOLIDAY = "holiday"
+KIND_WORKDAY = "workday"
+KINDS: tuple[str, ...] = (KIND_HOLIDAY, KIND_WORKDAY)
 
 ORIGIN_SOURCE = "source"
 ORIGIN_MANUAL = "manual"
@@ -63,11 +77,13 @@ FIELD_YEAR = "year"
 
 @dataclass(frozen=True, slots=True, order=True)
 class SourceHoliday:
-    """Date chargée depuis une source ; ``estimated`` : fête lunaire « à confirmer »."""
+    """Date chargée depuis une source ; ``estimated`` : fête lunaire « à confirmer » ;
+    ``kind`` : jour férié ou jour travaillé exceptionnel (nom vide possible)."""
 
     date: date
     name: str
     estimated: bool = False
+    kind: str = KIND_HOLIDAY
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,13 +104,15 @@ class HolidayLoad:
 class HolidayOverride:
     """Correction indexée par date. ``manual`` : ajout à la main à ``date`` (action
     ``add``) ; sinon correction de la date de la source ``date`` (``delete``, ``correct``
-    avec ``new_date`` et ``name``, ``confirm``)."""
+    avec ``new_date`` et ``name``, ``confirm``). ``kind`` : sorte d'un ajout à la main ; une
+    correction de la source hérite de la sorte de sa date (``kind`` n'y est qu'informatif)."""
 
     date: date
     manual: bool
     action: str
     name: str | None = None
     new_date: date | None = None
+    kind: str = KIND_HOLIDAY
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +126,7 @@ class EffectiveHoliday:
     key: date
     corrected: bool = False
     to_confirm: bool = False
+    kind: str = KIND_HOLIDAY
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +136,7 @@ class DeletedHoliday:
     key: date
     name: str
     date: date
+    kind: str = KIND_HOLIDAY
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,9 +158,19 @@ def validate_year(year: object) -> int:
     return year
 
 
-def clean_holiday_name(value: object) -> str:
-    """Nom libre obligatoire : sans espaces autour ni répétés, 1 à 80 caractères."""
+def validate_kind(kind: object) -> str:
+    """Sorte d'une entrée : ``holiday`` ou ``workday`` (l'API ne laisse passer que celles-ci)."""
+    if kind not in KINDS:
+        raise ValueError(f"sorte inconnue : {kind!r}")
+    return str(kind)
+
+
+def clean_holiday_name(value: object, kind: str = KIND_HOLIDAY) -> str:
+    """Nom libre sans espaces autour ni répétés, au plus 80 caractères ; obligatoire pour un
+    jour férié, facultatif (``""``) pour un jour travaillé."""
     cleaned = " ".join(value.split()) if isinstance(value, str) else ""
+    if not cleaned and kind == KIND_WORKDAY:
+        return ""
     if not cleaned or len(cleaned) > HOLIDAY_NAME_MAX_LENGTH:
         raise _refuse(Code.NOM_FERIE_INVALIDE, FIELD_NAME, max_length=HOLIDAY_NAME_MAX_LENGTH)
     return cleaned
@@ -187,20 +217,24 @@ def effective(
                     name=holiday.name,
                     origin=ORIGIN_SOURCE,
                     key=holiday.date,
-                    to_confirm=holiday.estimated,
+                    to_confirm=holiday.estimated and holiday.kind == KIND_HOLIDAY,
+                    kind=holiday.kind,
                 )
     entries: list[EffectiveHoliday] = []
     for override in overrides:
         if override.date.year != year:
             continue
         if override.manual:
-            if override.action == ACTION_ADD and override.name:
+            if override.action == ACTION_ADD and (
+                override.name or override.kind == KIND_WORKDAY
+            ):
                 entries.append(
                     EffectiveHoliday(
                         date=override.date,
-                        name=override.name,
+                        name=override.name or "",
                         origin=ORIGIN_MANUAL,
                         key=override.date,
+                        kind=override.kind,
                     )
                 )
             continue
@@ -217,7 +251,7 @@ def effective(
                 replace(
                     original,
                     date=override.new_date or override.date,
-                    name=override.name or original.name,
+                    name=original.name if override.name is None else override.name,
                     corrected=True,
                     to_confirm=False,
                 )
@@ -245,7 +279,7 @@ def deleted(
     }
     return sorted(
         (
-            DeletedHoliday(key=h.date, name=h.name, date=h.date)
+            DeletedHoliday(key=h.date, name=h.name, date=h.date, kind=h.kind)
             for h in load.holidays
             if h.date.year == year and h.date in removed
         ),

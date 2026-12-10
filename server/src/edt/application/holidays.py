@@ -6,6 +6,9 @@ zone, année) ; seuls ce chargement et « Recharger depuis la source » appellen
 (réseau pour une source officielle). Les corrections sont stockées à part et priment
 toujours ; elles sont rangées sous le pays et la zone actuels de l'établissement. La liste
 effective vient de :func:`edt.domain.holidays.effective`.
+
+Story 2.10 : les jours travaillés exceptionnels sont chargés, ajoutés et corrigés comme les
+jours fériés ; un jour porte au plus une entrée, toutes sortes confondues.
 """
 
 from __future__ import annotations
@@ -21,12 +24,14 @@ from edt.domain.holidays import (
     ACTION_CONFIRM,
     ACTION_CORRECT,
     ACTION_DELETE,
+    KIND_HOLIDAY,
     ORIGIN_MANUAL,
     REMINDER_DAYS,
     DeletedHoliday,
     EffectiveHoliday,
     HolidayLoad,
     HolidayOverride,
+    SourceHoliday,
     SourceResult,
     clean_holiday_name,
     deleted,
@@ -34,6 +39,7 @@ from edt.domain.holidays import (
     period_dates,
     reminders,
     to_confirm_block,
+    validate_kind,
     validate_move,
     validate_year,
 )
@@ -230,48 +236,75 @@ class HolidayService:
         )
         return found, holidays
 
-    def _source_original(self, establishment: Establishment, key: date) -> bool:
-        """La date d'origine ``key`` est-elle dans le chargement (même masquée) ?"""
+    def _source_original(self, establishment: Establishment, key: date) -> SourceHoliday | None:
+        """Date d'origine ``key`` du chargement (même masquée), ou ``None``."""
         load = self._load(establishment, validate_year(key.year), reload=False)
-        return any(h.date == key for h in load.holidays)
+        return next((h for h in load.holidays if h.date == key), None)
 
     @staticmethod
     def _check_free(
         holidays: list[EffectiveHoliday], moving: list[EffectiveHoliday], new_date: date
     ) -> None:
-        """Aucun autre jour férié que ceux qu'on déplace (``moving``) à ``new_date``."""
+        """Aucune autre entrée (jour férié ou jour travaillé) que celles qu'on déplace
+        (``moving``) à ``new_date``."""
         if any(h.date == new_date and all(h is not m for m in moving) for h in holidays):
             raise DateTakenError(new_date)
 
+    def _check_same_kind(self, establishment: Establishment, days: list[date], kind: str) -> None:
+        """Un jour porte au plus une entrée : un ajout à la main ne peut tomber sur une entrée
+        de l'autre sorte (jour travaillé sur un jour férié, ou l'inverse). Sur une entrée de
+        la même sorte, l'ajout à la main prime, comme en story 2.6 (« Fermeture de Noël » du
+        24 au 31/12 couvre le 25/12). Lit le chargement déjà stocké, sans jamais en déclencher
+        un (année non chargée : aucune date de la source)."""
+        wanted = set(days)
+        country = _country(establishment)
+        for year in sorted({day.year for day in days}):
+            load = self._holidays.get_load(
+                establishment.id, country, establishment.holiday_zone, year
+            )
+            for holiday in self._effective(establishment, year, load):
+                if holiday.date in wanted and holiday.kind != kind:
+                    raise DateTakenError(holiday.date)
+
     def add(
-        self, establishment: Establishment, start: date, end: date | None, name: object
+        self,
+        establishment: Establishment,
+        start: date,
+        end: date | None,
+        name: object,
+        kind: str = KIND_HOLIDAY,
     ) -> HolidayYear:
-        """« Un jour » (``end`` nul) ou « Une période » (du … au …) avec un nom libre ;
-        chaque jour est un ajout à la main, qui prime sur une date de la source."""
+        """« Un jour » (``end`` nul) ou « Une période » (du … au …), jour férié (nom libre
+        obligatoire) ou jour travaillé (nom facultatif) ; chaque jour est un ajout à la main,
+        qui prime sur une date de la source."""
         _country(establishment)
-        cleaned = clean_holiday_name(name)
+        kind = validate_kind(kind)
+        cleaned = clean_holiday_name(name, kind)
         days = period_dates(start, end)
+        self._check_same_kind(establishment, days, kind)
         self._write(
             establishment,
             remove=[],
-            upsert=[HolidayOverride(day, True, ACTION_ADD, cleaned) for day in days],
+            upsert=[
+                HolidayOverride(day, True, ACTION_ADD, cleaned, kind=kind) for day in days
+            ],
         )
         return self._year(establishment, start.year)
 
     def update_manual(
         self, establishment: Establishment, key: date, name: object, new_date: date
     ) -> HolidayYear:
-        """Renomme ou déplace un ajout à la main."""
-        cleaned = clean_holiday_name(name)
+        """Renomme ou déplace un ajout à la main ; sa sorte est gardée."""
         found, holidays = self._find(establishment, key, manual=True)
         if found is None:
             raise HolidayNotFoundError(key)
+        cleaned = clean_holiday_name(name, found.kind)
         validate_move(key, new_date)
         self._check_free(holidays, [found], new_date)
         self._write(
             establishment,
             remove=[(key, True)],
-            upsert=[HolidayOverride(new_date, True, ACTION_ADD, cleaned)],
+            upsert=[HolidayOverride(new_date, True, ACTION_ADD, cleaned, kind=found.kind)],
         )
         return self._year(establishment, key.year)
 
@@ -294,7 +327,7 @@ class HolidayService:
         if isinstance(name, str) and found.name in (name, " ".join(name.split())):
             cleaned = found.name
         else:
-            cleaned = clean_holiday_name(name)
+            cleaned = clean_holiday_name(name, found.kind)
         validate_move(key, new_date)
         self._check_free(holidays, [found], new_date)
         unchanged = found.name == cleaned and found.date == new_date and not found.to_confirm
@@ -302,7 +335,11 @@ class HolidayService:
             self._write(
                 establishment,
                 remove=[],
-                upsert=[HolidayOverride(key, False, ACTION_CORRECT, cleaned, new_date)],
+                upsert=[
+                    HolidayOverride(
+                        key, False, ACTION_CORRECT, cleaned, new_date, kind=found.kind
+                    )
+                ],
             )
         return self._year(establishment, key.year)
 
@@ -340,19 +377,23 @@ class HolidayService:
         has_correction = any(
             o.date == key and not o.manual for o in self._overrides(establishment, key.year)
         )
-        if not has_correction or not self._source_original(establishment, key):
+        original = self._source_original(establishment, key) if has_correction else None
+        if original is None:
             raise HolidayNotFoundError(key)
+        # Un ajout à la main de l'autre sorte occupe le jour : la date rétablie y serait masquée.
+        self._check_same_kind(establishment, [key], original.kind)
         self._write(establishment, remove=[(key, False)], upsert=[])
         return self._year(establishment, key.year)
 
     def delete_source(self, establishment: Establishment, key: date) -> HolidayYear:
         """Supprime une date de la source : « Recharger » ne la rend pas."""
-        if not self._source_original(establishment, key):
+        original = self._source_original(establishment, key)
+        if original is None:
             raise HolidayNotFoundError(key)
         self._write(
             establishment,
             remove=[],
-            upsert=[HolidayOverride(key, False, ACTION_DELETE)],
+            upsert=[HolidayOverride(key, False, ACTION_DELETE, kind=original.kind)],
         )
         return self._year(establishment, key.year)
 

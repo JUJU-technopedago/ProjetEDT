@@ -680,6 +680,8 @@ afin que le planning en tienne compte.
 **Quand** un jour travaillé exceptionnel tombe un jour sans cours habituel
 **Alors** la règle retenue dans la spec est appliquée
 
+**Règle retenue** (décision de Julien, 2026-12-10, option B) : un jour travaillé exceptionnel tombé un jour sans cours habituel (dimanche, ou samedi sans type de cours) n'ajoute aucune séance d'office. Dans « Fériés et rattrapages » (story 3.6), il est proposé comme date candidate pour replacer les séances retirées par un férié ; le Responsable décide mois par mois. Un jour travaillé qui a déjà des cours habituels les garde tels quels. Le mois copie à sa création les jours travaillés effectifs de ses dates, comme les fériés (AD-18).
+
 *Ajoutée le 2026-12-06 (décision de Julien, story 2.6) ; à faire avant l'epic 4.*
 
 ## Epic 3 : Préparer un mois
@@ -706,7 +708,7 @@ afin de disposer d'un mois de planification autonome, indépendant de février.
 
 **Étant donné** la validation du dialogue
 **Quand** le mois est créé
-**Alors** le cas d'usage copie dans les tables du mois, en une seule transaction : les professeurs actifs (présence, niveaux autorisés et préférés, volume, indisponibilités récurrentes), le seuil, les jours fériés effectifs des dates du mois et, pour chaque session, les horaires de son type de cours (AD-18) ; les absences ne sont pas copiées
+**Alors** le cas d'usage copie dans les tables du mois, en une seule transaction : les professeurs actifs (présence, niveaux autorisés et préférés, volume, indisponibilités récurrentes), le seuil, les jours fériés et les jours travaillés exceptionnels effectifs des dates du mois et, pour chaque session, les horaires de son type de cours (AD-18) ; les absences ne sont pas copiées
 **Et** les professeurs archivés ne sont pas copiés ; une session qui sortirait du mois est refusée (`SESSION_HORS_MOIS`)
 
 **Étant donné** une année dont les jours fériés n'ont jamais été chargés
@@ -863,6 +865,10 @@ afin que mes groupes reçoivent leurs heures malgré le jour férié.
 **Quand** elles existent
 **Alors** elles apparaissent comme un avertissement `{code, params}` non bloquant sur la ligne et dans l'état de l'onglet (AD-11)
 
+**Étant donné** un jour travaillé exceptionnel du mois tombé un jour sans cours habituel (story 2.10, option B)
+**Quand** je règle le rattrapage d'un groupe touché
+**Alors** ce jour est proposé comme date candidate pour replacer les séances retirées par le férié ; rien n'y est placé sans mon choix, mois par mois
+
 
 ### Story 3.7 : Décaler un férié au dernier moment dans un mois créé
 
@@ -923,6 +929,7 @@ afin d'obtenir en moins de 2 minutes un planning complet qui respecte toutes les
 **Quand** je clique sur « Générer le planning » (UX-DR27)
 **Alors** le serveur crée un `generation_run` (`en_attente` puis `en_cours`), construit un `ProblemSnapshot` figé à partir des seules tables du mois, et lance CP-SAT dans un processus séparé (FR11, AD-7)
 **Et** toutes les sessions du mois sont résolues ensemble, avec C-1 à C-8 en contraintes dures, séances de rattrapage comprises (FR12, FR18, AD-8)
+**Et** un jour travaillé exceptionnel (story 2.10) n'ajoute aucune séance d'office : tombé un jour sans cours habituel, il ne porte que les rattrapages choisis dans « Fériés et rattrapages » ; avec des cours habituels, il les garde tels quels
 
 **Étant donné** le calcul en cours
 **Quand** l'onglet Planning est affiché

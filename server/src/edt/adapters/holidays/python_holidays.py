@@ -5,6 +5,10 @@ quand une source officielle est injoignable.
 Les fêtes dont python-holidays estime la date (calendrier lunaire islamique, fixé par
 l'observation de la lune) portent son libellé « (estimated) » : elles sont rendues « à
 confirmer », sous leur nom sans ce libellé.
+
+Story 2.10 : les jours travaillés exceptionnels (``weekend_workdays`` : samedis ou dimanches
+travaillés en Chine, en Hongrie…) sont rendus avec les fériés, sans nom, sorte ``workday``.
+La bibliothèque y mêle d'autres années : seuls ceux de l'année demandée sont gardés.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from functools import cache
 import holidays
 from holidays.registry import COUNTRIES
 
-from edt.domain.holidays import SOURCE_PYTHON_HOLIDAYS, SourceHoliday
+from edt.domain.holidays import KIND_WORKDAY, SOURCE_PYTHON_HOLIDAYS, SourceHoliday
 
 # Langue des noms : le français quand le pays le propose, sinon l'anglais.
 LANGUAGES = ("fr", "en_US")
@@ -137,4 +141,12 @@ class PythonHolidaysSource:
                 flags.append(base is not None)
             # Une date n'est « à confirmer » que si toutes ses fêtes sont estimées.
             result.append(SourceHoliday(day, SEPARATOR.join(names), all(flags)))
-        return result
+        # Un jour porte au plus une entrée : un férié l'emporte sur un jour travaillé.
+        taken = {holiday.date for holiday in result}
+        workdays = getattr(instance, "weekend_workdays", None) or ()
+        result.extend(
+            SourceHoliday(day, "", False, KIND_WORKDAY)
+            for day in workdays
+            if day.year == year and day not in taken
+        )
+        return sorted(result, key=lambda holiday: holiday.date)

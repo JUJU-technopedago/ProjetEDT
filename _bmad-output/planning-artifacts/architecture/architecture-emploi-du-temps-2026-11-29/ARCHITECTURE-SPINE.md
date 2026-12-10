@@ -241,12 +241,13 @@ flowchart LR
   - **Création du mois :** le cas d'usage qui crée un mois **copie** dans des tables du mois :
     - les **professeurs du mois** : présence dans le mois, niveaux autorisés et préférés, volume horaire, indisponibilités récurrentes (`month_unavailability`) ;
     - le **seuil** de dépassement ;
-    - les **jours fériés effectifs** des dates du mois ;
+    - les **jours fériés effectifs** des dates du mois, et les **jours travaillés exceptionnels effectifs** (story 2.10) ;
     - pour chaque session, les **horaires du type de cours** (jours, heures, volume, durée).
   - **Lecture :** le vérificateur, le solveur, la charge et l'empreinte ne lisent **que** ces tables.
   - **Établissement :** une modification de l'établissement ne touche jamais un mois existant. « Reprendre l'habituel » est une action explicite, ligne par ligne.
   - **Absences (exception) :** elles ne sont **pas copiées**. Ce sont des faits datés rattachés au professeur (`absence.teacher_id`), saisis à n'importe quelles dates. Le mois lit celles qui recoupent ses dates : vérificateur, solveur, charge, heures disponibles et empreinte ; la photographie du solveur (AD-7) les fige au lancement. Ajouter une absence change donc l'empreinte d'un mois déjà généré, ce qui déclenche FR-19 et l'avertissement de données modifiées.
   - **Professeurs archivés :** ils ne sont pas copiés dans les nouveaux mois. Archiver un professeur ne modifie aucun mois existant.
+  - **Jours travaillés exceptionnels (story 2.10, option B) :** un jour travaillé tombé un jour sans cours habituel (dimanche, ou samedi sans type de cours) n'ajoute aucune séance d'office ; « Fériés et rattrapages » le propose comme date candidate pour replacer les séances retirées par un férié, et le Responsable décide mois par mois. Un jour travaillé qui a déjà des cours habituels les garde tels quels.
   - **Bornes :** une session et ses rattrapages restent dans le mois (`SESSION_HORS_MOIS`).
   - **Reprise du mois précédent :** elle copie les groupes (nom, niveau, type de cours), jamais leurs affectations.
 

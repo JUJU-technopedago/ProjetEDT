@@ -17,7 +17,11 @@ ETABLISSEMENT_INTROUVABLE``). Chaque route renvoie la liste effective de l'anné
 Les corrections sont celles du pays et de la zone actuels de l'établissement.
 
 Sans pays réglé : ``409 PAYS_NON_REGLE``. Date inconnue : ``404 RESSOURCE_INTROUVABLE``.
-Jour déjà pris par un autre férié : ``409 DATE_FERIE_OCCUPEE``.
+Jour déjà pris par un autre jour férié ou jour travaillé : ``409 DATE_FERIE_OCCUPEE``.
+
+Story 2.10 : chaque entrée porte sa sorte (``kind``) : jour férié (``holiday``) ou jour
+travaillé exceptionnel (``workday``, nom vide possible). Un jour porte au plus une entrée,
+toutes sortes confondues.
 """
 
 from __future__ import annotations
@@ -38,7 +42,12 @@ from edt.application.holidays import (
     HolidayYear,
 )
 from edt.domain.codes import Code
-from edt.domain.holidays import FIELD_DATE, SOURCE_PYTHON_HOLIDAYS, EffectiveHoliday
+from edt.domain.holidays import (
+    FIELD_DATE,
+    KIND_WORKDAY,
+    SOURCE_PYTHON_HOLIDAYS,
+    EffectiveHoliday,
+)
 from edt.domain.ports import Establishment
 from edt.web.errors import ApiError, ErrorResponse
 from edt.web.establishments import require_establishment
@@ -76,7 +85,8 @@ class HolidayLoadResponse(BaseModel):
 class HolidayResponse(BaseModel):
     """Jour férié effectif. ``key`` : date d'origine (de la source, ou de l'ajout à la main)
     à passer aux routes de correction ; ``corrected`` : mention « Corrigé » ;
-    ``to_confirm`` : fête lunaire dont la date est estimée."""
+    ``to_confirm`` : fête lunaire dont la date est estimée ; ``kind`` : jour férié ou jour
+    travaillé exceptionnel (``name`` vide possible, jamais « à confirmer »)."""
 
     date: date
     name: str
@@ -84,6 +94,7 @@ class HolidayResponse(BaseModel):
     key: date
     corrected: bool
     to_confirm: bool
+    kind: Literal["holiday", "workday"]
 
 
 class DeletedHolidayResponse(BaseModel):
@@ -93,6 +104,7 @@ class DeletedHolidayResponse(BaseModel):
     key: date
     name: str
     date: date
+    kind: Literal["holiday", "workday"]
 
 
 class HolidayYearResponse(BaseModel):
@@ -110,12 +122,14 @@ class HolidayYearResponse(BaseModel):
 
 
 class HolidayAddRequest(BaseModel):
-    """« Un jour » (``end_date`` nul) ou « Une période » (du … au …, bornes comprises),
-    avec un nom libre obligatoire."""
+    """« Un jour » (``end_date`` nul) ou « Une période » (du … au …, bornes comprises) :
+    jour férié (``kind`` par défaut, nom libre obligatoire) ou jour travaillé exceptionnel
+    (nom facultatif)."""
 
     start_date: date
     end_date: date | None = None
     name: StrictStr | None
+    kind: Literal["holiday", "workday"] = "holiday"
 
 
 class HolidayUpdateRequest(BaseModel):
@@ -139,6 +153,7 @@ def _holiday(holiday: EffectiveHoliday) -> HolidayResponse:
         key=holiday.key,
         corrected=holiday.corrected,
         to_confirm=holiday.to_confirm,
+        kind="workday" if holiday.kind == KIND_WORKDAY else "holiday",
     )
 
 
@@ -156,7 +171,13 @@ def _response(result: HolidayYear) -> HolidayYearResponse:
         ),
         holidays=[_holiday(h) for h in result.holidays],
         deleted=[
-            DeletedHolidayResponse(key=d.key, name=d.name, date=d.date) for d in result.deleted
+            DeletedHolidayResponse(
+                key=d.key,
+                name=d.name,
+                date=d.date,
+                kind="workday" if d.kind == KIND_WORKDAY else "holiday",
+            )
+            for d in result.deleted
         ],
         reminders=[_holiday(h) for h in result.reminders],
     )
@@ -194,7 +215,11 @@ def add_holidays(
     body: HolidayAddRequest, establishment: Active, service: Service
 ) -> HolidayYearResponse:
     """Ajoute un jour ou une période à la main ; renvoie l'année du premier jour."""
-    return _run(lambda: service.add(establishment, body.start_date, body.end_date, body.name))
+    return _run(
+        lambda: service.add(
+            establishment, body.start_date, body.end_date, body.name, body.kind
+        )
+    )
 
 
 @router.put(

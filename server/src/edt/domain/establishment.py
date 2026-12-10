@@ -173,11 +173,13 @@ def tab_statuses(
     room_count: int,
     course_type_count: int,
     teacher_count: int,
-    holidays: tuple[int, int] | None = None,
+    holidays: tuple[int, int, int] | None = None,
 ) -> list[TabStatus]:
     """État des cinq onglets ; ``teacher_count`` ne compte que les professeurs actifs.
-    ``holidays`` : ``(année en cours, nombre de jours fériés effectifs)`` quand cette année
-    est chargée pour le pays et la zone de l'établissement, ``None`` sinon."""
+    ``holidays`` : ``(année en cours, nombre de jours fériés effectifs, nombre de jours
+    travaillés exceptionnels effectifs)`` quand cette année est chargée pour le pays et la
+    zone de l'établissement, ``None`` sinon. Sans jour travaillé, le résumé reste celui des
+    seuls jours fériés."""
     if is_configured(settings):
         first = TabStatus(
             TAB_SETTINGS,
@@ -204,12 +206,25 @@ def tab_statuses(
                 TabStatus(tab, STATE_DONE, Code.ONGLET_PROFESSEURS_FAIT, {"count": teacher_count})
             )
         elif tab == TAB_HOLIDAYS and holidays is not None:
-            year, count = holidays
-            statuses.append(
-                TabStatus(
-                    tab, STATE_DONE, Code.ONGLET_JOURS_FERIES_FAIT, {"count": count, "year": year}
+            year, count, workdays = holidays
+            if workdays:
+                statuses.append(
+                    TabStatus(
+                        tab,
+                        STATE_DONE,
+                        Code.ONGLET_JOURS_FERIES_ET_TRAVAILLES_FAIT,
+                        {"count": count, "workdays": workdays, "year": year},
+                    )
                 )
-            )
+            else:
+                statuses.append(
+                    TabStatus(
+                        tab,
+                        STATE_DONE,
+                        Code.ONGLET_JOURS_FERIES_FAIT,
+                        {"count": count, "year": year},
+                    )
+                )
         else:
             statuses.append(TabStatus(tab, STATE_TODO, Code.ONGLET_A_FAIRE, {}))
     return statuses

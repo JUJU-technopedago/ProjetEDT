@@ -1,4 +1,4 @@
-import { CalendarClockIcon, EllipsisIcon, TriangleAlertIcon } from 'lucide-react'
+import { BriefcaseBusinessIcon, CalendarClockIcon, EllipsisIcon, TriangleAlertIcon } from 'lucide-react'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { ApiRequestError, isApiError } from '@/api/client'
@@ -37,6 +37,34 @@ function yearChoices(current: number): number[] {
   return [current - 1, current, current + 1, current + 2]
 }
 
+/** Nom affiché : un jour travaillé sans nom s'affiche « Jour travaillé ». */
+function displayName(holiday: { name: string; kind: Holiday['kind'] }): string {
+  return holiday.name || (holiday.kind === 'workday' ? t('app.pages.establishment.holidays.workday') : '')
+}
+
+/** Badge « Jour travaillé » : couleur, icône et libellé (jamais la couleur seule). */
+function WorkdayBadge() {
+  return (
+    <Badge variant="outline" className="border-status-info text-status-info">
+      <BriefcaseBusinessIcon aria-hidden="true" />
+      {t('app.pages.establishment.holidays.workday')}
+    </Badge>
+  )
+}
+
+/** Nom d'une ligne : le nom, et le badge d'un jour travaillé nommé (sans nom, le libellé suffit). */
+function NameCell({ holiday }: { holiday: { name: string; kind: Holiday['kind'] } }) {
+  if (holiday.kind !== 'workday') return <>{holiday.name}</>
+  return holiday.name ? (
+    <>
+      {holiday.name}
+      <WorkdayBadge />
+    </>
+  ) : (
+    <WorkdayBadge />
+  )
+}
+
 /** Origine d'une date : « Source officielle » (ou « python-holidays »), « Ajouté à la main », mention « Corrigé ». */
 function originText(holiday: Holiday, data: HolidayYear): string {
   const origin =
@@ -53,7 +81,12 @@ function DeletedRow({ holiday, onRestore, pending }: { holiday: DeletedHoliday; 
   return (
     <TableRow className="text-muted-foreground">
       <TableCell className="tabular-nums whitespace-nowrap line-through">{formatDate(holiday.date)}</TableCell>
-      <TableCell className="line-through">{holiday.name}</TableCell>
+      <TableCell>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="line-through">{displayName(holiday)}</span>
+          {holiday.kind === 'workday' && holiday.name && <WorkdayBadge />}
+        </span>
+      </TableCell>
       <TableCell>{t('app.pages.establishment.holidays.deletedTag')}</TableCell>
       <TableCell className="text-right whitespace-nowrap">
         <Button
@@ -62,7 +95,7 @@ function DeletedRow({ holiday, onRestore, pending }: { holiday: DeletedHoliday; 
           size="sm"
           disabled={pending}
           aria-label={t('app.pages.establishment.holidays.restoreLabel', {
-            name: holiday.name,
+            name: displayName(holiday),
             date: formatDate(holiday.date),
           })}
           onClick={onRestore}
@@ -89,8 +122,9 @@ function WarningBanner({ children, label }: { children: ReactNode; label?: strin
 }
 
 /**
- * « Ajouter un jour férié » : « Un jour » ou « Une période » (du … au …), avec un nom libre
- * obligatoire. Les dates se saisissent dans le format réglé (story 2.11).
+ * « Ajouter un jour férié » : « Jour férié » (nom libre obligatoire) ou « Jour travaillé »
+ * (nom facultatif, story 2.10), « Un jour » ou « Une période » (du … au …). Les dates se
+ * saisissent dans le format réglé (story 2.11).
  */
 function AddHolidayForm({
   establishmentId,
@@ -105,6 +139,7 @@ function AddHolidayForm({
 }) {
   const id = useId()
   const { add } = useHolidayMutations(establishmentId)
+  const [entryKind, setEntryKind] = useState<Holiday['kind']>('holiday')
   const [period, setPeriod] = useState(false)
   const [start, setStart] = useState(`${year}-01-01`)
   const [end, setEnd] = useState(`${year}-01-01`)
@@ -121,10 +156,14 @@ function AddHolidayForm({
     }
     setError(null)
     add.mutate(
-      { start_date: start, end_date: period ? end : null, name },
+      { start_date: start, end_date: period ? end : null, name, kind: entryKind },
       {
         onSuccess: () => {
-          toast(t('app.pages.establishment.holidays.added', { name: name.trim() }))
+          toast(
+            t('app.pages.establishment.holidays.added', {
+              name: displayName({ name: name.trim(), kind: entryKind }),
+            }),
+          )
           onDone()
         },
         onError: (failure) => {
@@ -147,6 +186,30 @@ function AddHolidayForm({
 
   return (
     <form className="flex flex-col gap-3" onSubmit={submit} aria-label={t('app.pages.establishment.holidays.addTitle')}>
+      <fieldset className="flex gap-4">
+        <legend className="sr-only">{t('app.pages.establishment.holidays.entryKind')}</legend>
+        <label className="flex items-center gap-1.5">
+          <input
+            type="radio"
+            name={`${id}-entry-kind`}
+            checked={entryKind === 'holiday'}
+            onChange={() => setEntryKind('holiday')}
+          />
+          {t('app.pages.establishment.holidays.kindHoliday')}
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input
+            type="radio"
+            name={`${id}-entry-kind`}
+            checked={entryKind === 'workday'}
+            onChange={() => {
+              if (error?.field === 'name') setError(null)
+              setEntryKind('workday')
+            }}
+          />
+          {t('app.pages.establishment.holidays.kindWorkday')}
+        </label>
+      </fieldset>
       <fieldset className="flex gap-4">
         <legend className="sr-only">{t('app.pages.establishment.holidays.kind')}</legend>
         <label className="flex items-center gap-1.5">
@@ -193,11 +256,19 @@ function AddHolidayForm({
         </div>
       )}
       <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-name`}>{t('app.pages.establishment.holidays.name')}</label>
+        <label htmlFor={`${id}-name`}>
+          {entryKind === 'workday'
+            ? t('app.pages.establishment.holidays.nameOptional')
+            : t('app.pages.establishment.holidays.name')}
+        </label>
         <Input
           id={`${id}-name`}
           value={name}
-          placeholder={t('app.pages.establishment.holidays.namePlaceholder')}
+          placeholder={
+            entryKind === 'workday'
+              ? t('app.pages.establishment.holidays.workday')
+              : t('app.pages.establishment.holidays.namePlaceholder')
+          }
           onChange={(event) => setName(event.target.value)}
           aria-invalid={error?.field === 'name' || undefined}
           aria-describedby={described('name')}
@@ -263,7 +334,7 @@ function EditRow({
           onKeyDown={(event) => {
             if (event.key === 'Escape') onDone()
           }}
-          aria-label={t('app.pages.establishment.holidays.editLabel', { name: holiday.name })}
+          aria-label={t('app.pages.establishment.holidays.editLabel', { name: displayName(holiday) })}
         >
           <div className="flex flex-col gap-1">
             <span id={`${id}-date-label`} className="typo-label">
@@ -285,7 +356,9 @@ function EditRow({
           </div>
           <div className="flex min-w-56 flex-1 flex-col gap-1">
             <label htmlFor={`${id}-name`} className="typo-label">
-              {t('app.pages.establishment.holidays.name')}
+              {holiday.kind === 'workday'
+                ? t('app.pages.establishment.holidays.nameOptional')
+                : t('app.pages.establishment.holidays.name')}
             </label>
             <Input
               id={`${id}-name`}
@@ -318,8 +391,9 @@ function EditRow({
  * Onglet Jours fériés : sélecteur d'année (l'année en cours par défaut), source et date de
  * consultation, liste effective avec l'origine de chaque date, « Recharger depuis la source »
  * (corrections gardées). Saisie manuelle (« Un jour », « Une période »), suppression et
- * correction ; une date « à confirmer » se confirme ou se décale d'un jour. Toutes les
- * règles sont jugées par le serveur.
+ * correction ; une date « à confirmer » se confirme ou se décale d'un jour. Les jours
+ * travaillés exceptionnels (story 2.10) figurent dans le même tableau, avec le badge « Jour
+ * travaillé ». Toutes les règles sont jugées par le serveur.
  */
 export function HolidaysPanel({ establishmentId }: { establishmentId: number }) {
   const yearId = useId()
@@ -360,10 +434,10 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
   }
 
   /** Dates effectives et dates de la source supprimées, mêlées par date. */
-  const rows: ({ kind: 'holiday'; holiday: Holiday } | { kind: 'deleted'; holiday: DeletedHoliday })[] = data
+  const rows: ({ type: 'effective'; holiday: Holiday } | { type: 'deleted'; holiday: DeletedHoliday })[] = data
     ? [
-        ...data.holidays.map((holiday) => ({ kind: 'holiday' as const, holiday })),
-        ...data.deleted.map((holiday) => ({ kind: 'deleted' as const, holiday })),
+        ...data.holidays.map((holiday) => ({ type: 'effective' as const, holiday })),
+        ...data.deleted.map((holiday) => ({ type: 'deleted' as const, holiday })),
       ].sort((a, b) => a.holiday.date.localeCompare(b.holiday.date))
     : []
 
@@ -475,13 +549,13 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
               </TableHeader>
               <TableBody>
                 {rows.map((row) => {
-                  if (row.kind === 'deleted') {
+                  if (row.type === 'deleted') {
                     return (
                       <DeletedRow
                         key={`deleted:${row.holiday.key}`}
                         holiday={row.holiday}
                         pending={revert.isPending}
-                        onRestore={() => restore(row.holiday.key, row.holiday.name, 'restored')}
+                        onRestore={() => restore(row.holiday.key, displayName(row.holiday), 'restored')}
                       />
                     )
                   }
@@ -500,8 +574,8 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
                       <TableCell className="tabular-nums whitespace-nowrap">{formatDate(holiday.date)}</TableCell>
                       <TableCell>
                         <span className="flex flex-wrap items-center gap-2">
-                          {holiday.name}
-                          {holiday.to_confirm && (
+                          <NameCell holiday={holiday} />
+                          {holiday.to_confirm && holiday.kind === 'holiday' && (
                             <Badge variant="outline" className="border-status-warning text-status-warning">
                               <CalendarClockIcon aria-hidden="true" />
                               {t('app.pages.establishment.holidays.toConfirm')}
@@ -512,7 +586,8 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
                       <TableCell className="text-muted-foreground">{originText(holiday, data)}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         <span className="inline-flex items-center gap-1">
-                          {holiday.to_confirm && (
+                          {/* « Confirmer » et « Décaler » : jamais sur un jour travaillé (dates officielles). */}
+                          {holiday.to_confirm && holiday.kind === 'holiday' && (
                             <>
                               <Button
                                 type="button"
@@ -554,7 +629,7 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
                                 variant="ghost"
                                 size="icon"
                                 aria-label={t('app.pages.establishment.holidays.menu', {
-                                  name: holiday.name,
+                                  name: displayName(holiday),
                                   date: formatDate(holiday.date),
                                 })}
                               >
@@ -568,7 +643,7 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
                                   : t('app.pages.establishment.holidays.correct')}
                               </DropdownMenuItem>
                               {holiday.origin === 'source' && holiday.corrected && (
-                                <DropdownMenuItem onSelect={() => restore(holiday.key, holiday.name, 'reverted')}>
+                                <DropdownMenuItem onSelect={() => restore(holiday.key, displayName(holiday), 'reverted')}>
                                   {t('app.pages.establishment.holidays.revert')}
                                 </DropdownMenuItem>
                               )}
@@ -597,7 +672,7 @@ export function HolidaysPanel({ establishmentId }: { establishmentId: number }) 
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t('app.pages.establishment.holidays.deleteTitle', { name: deleting?.name ?? '' })}
+              {t('app.pages.establishment.holidays.deleteTitle', { name: deleting ? displayName(deleting) : '' })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {deleting?.origin === 'manual'

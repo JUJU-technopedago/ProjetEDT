@@ -323,13 +323,17 @@ class HolidayLoadRow(Base):
 
 
 class HolidayRow(Base):
-    """Date chargée ; ``estimated`` : fête lunaire « à confirmer ». Supprimée avec son
+    """Date chargée ; ``estimated`` : fête lunaire « à confirmer » ; ``kind`` : jour férié
+    ou jour travaillé exceptionnel (story 2.10, nom vide permis). Supprimée avec son
     chargement (rechargement)."""
 
     __tablename__ = "holiday"
     __table_args__ = (
         UniqueConstraint("load_id", "date"),
-        CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),
+        CheckConstraint(
+            "kind = 'workday' OR length(trim(name)) > 0", name="name_not_empty"
+        ),
+        CheckConstraint("kind IN ('holiday', 'workday')", name="kind_known"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -340,6 +344,7 @@ class HolidayRow(Base):
     date: Mapped[date_type] = mapped_column(Date)
     name: Mapped[str] = mapped_column(String(200))
     estimated: Mapped[bool] = mapped_column(Boolean)
+    kind: Mapped[str] = mapped_column(Text, server_default="holiday")
 
 
 class HolidayOverrideRow(Base):
@@ -358,9 +363,11 @@ class HolidayOverrideRow(Base):
         ),
         CheckConstraint("manual = (action = 'add')", name="manual_is_add"),
         CheckConstraint(
-            "action NOT IN ('add', 'correct') OR length(trim(name)) > 0", name="name_required"
+            "kind = 'workday' OR action NOT IN ('add', 'correct') OR length(trim(name)) > 0",
+            name="name_required",
         ),
         CheckConstraint("(action = 'correct') = (new_date IS NOT NULL)", name="new_date_correct"),
+        CheckConstraint("kind IN ('holiday', 'workday')", name="kind_known"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -374,3 +381,4 @@ class HolidayOverrideRow(Base):
     action: Mapped[str] = mapped_column(String(10))
     name: Mapped[str | None] = mapped_column(String(200))
     new_date: Mapped[date_type | None] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(Text, server_default="holiday")

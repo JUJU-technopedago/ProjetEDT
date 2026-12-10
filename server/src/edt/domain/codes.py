@@ -79,6 +79,8 @@ class Code(StrEnum):
     DATE_FERIE_INVALIDE = "DATE_FERIE_INVALIDE"
     DATE_FERIE_OCCUPEE = "DATE_FERIE_OCCUPEE"
     ONGLET_JOURS_FERIES_FAIT = "ONGLET_JOURS_FERIES_FAIT"
+    # Story 2.10 : résumé avec les jours travaillés exceptionnels ``{count, workdays, year}``.
+    ONGLET_JOURS_FERIES_ET_TRAVAILLES_FAIT = "ONGLET_JOURS_FERIES_ET_TRAVAILLES_FAIT"
 
     # Story 2.9 : pas de saisie des horaires (30 min ou 1 h).
     PAS_HORAIRE_INVALIDE = "PAS_HORAIRE_INVALIDE"
