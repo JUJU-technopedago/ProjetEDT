@@ -70,3 +70,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-10-gerer-les-jours-travailles-exceptionnels.md`
   summary: Tester la règle « le férié l'emporte » de l'adaptateur python-holidays quand une même date est à la fois fériée et dans `weekend_workdays` (instance simulée).
   evidence: Sans le filtre `day not in taken`, le chargement casserait sur `uq_holiday_load_id` ; aucune paire réelle connue, donc aucun test actuel ne l'exerce.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-1-creer-un-mois-et-ses-sessions.md`
+  summary: Story à créer dans l'epic 3 — ajouter ou retirer une session dans un mois déjà créé (avec la copie des horaires de son type de cours), et supprimer un mois en préparation.
+  evidence: Décision 4B de Julien (2026-12-11) lors de la planification de la 3.1 : aucune story ne permettait de rattraper une session oubliée ; la 3.1 exige au moins une session à la création.

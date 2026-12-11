@@ -888,6 +888,31 @@ afin que le planning suive la date réelle sans tout refaire.
 
 *Ajoutée le 2026-12-06 (besoin soulevé par Julien : date de l'Aïd connue quelques jours avant).*
 
+### Story 3.8 : Ajouter ou retirer une session, supprimer un mois en préparation
+
+En tant que Responsable planning,
+je veux ajouter une session oubliée à un mois déjà créé, en retirer une, ou supprimer un mois encore en préparation,
+afin de corriger une erreur de création sans tout refaire.
+
+**Acceptance Criteria:**
+
+**Étant donné** l'onglet Groupes d'un mois en préparation
+**Quand** j'ajoute une session (« + Session ») pour un type de cours qui n'en a pas encore dans le mois
+**Alors** la ligne est la même que dans le dialogue Créer un mois (date de début par défaut, modifiable dans le mois, date de fin en lecture seule) et les horaires du type de cours sont copiés au moment de l'ajout (AD-18)
+**Et** une session qui sortirait du mois est refusée (`SESSION_HORS_MOIS`)
+
+**Étant donné** une session du mois
+**Quand** je la retire
+**Alors** un `AlertDialog` demande confirmation en indiquant le nombre de groupes retirés avec elle
+**Et** un mois sans session reste possible : « aucune session » bloque alors la génération (UX-DR8)
+
+**Étant donné** un mois en préparation (jamais généré)
+**Quand** je le supprime depuis son en-tête ou la liste des mois
+**Alors** un `AlertDialog` demande confirmation, puis toutes ses données (sessions, groupes, professeurs du mois, fériés copiés) sont supprimées en une transaction, et le mois redevient disponible dans le dialogue Créer un mois
+**Et** la suppression n'est pas proposée pour un mois généré ou exporté
+
+*Ajoutée le 2026-12-11 (décision 4B de Julien pendant la planification de la story 3.1 : aucune story ne permettait de rattraper une session oubliée).*
+
 ## Epic 4 : Générer un planning conforme
 
 Le Responsable planning lance la génération d'un mois préparé, suit ou annule le calcul, et obtient un planning complet, vérifié indépendamment, qu'il consulte dans un tableau filtrable, avec la charge de chaque professeur. Les stories suivent l'ordre vérificateur → solveur → préférences → tableau → suivi des changements → charge.
