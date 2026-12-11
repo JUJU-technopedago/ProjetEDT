@@ -382,3 +382,151 @@ class HolidayOverrideRow(Base):
     name: Mapped[str | None] = mapped_column(String(200))
     new_date: Mapped[date_type | None] = mapped_column(Date)
     kind: Mapped[str] = mapped_column(Text, server_default="holiday")
+
+
+# --- Mois de planification (story 3.1, AD-18) ---------------------------------------------
+# Un mois copie à sa création les valeurs habituelles de l'établissement : il ne lit plus
+# ensuite les tables de l'établissement (le nom des professeurs mis à part, qui suit
+# l'anonymisation). Toutes ses tables sont supprimées avec lui.
+
+
+class PlanningMonthRow(Base):
+    """Mois civil ``AAAA-MM``, un par établissement ; seuil de dépassement copié ;
+    ``manual_holidays`` : création confirmée sans chargement des jours fériés de l'année.
+    Le statut n'est jamais stocké (calculé par le serveur)."""
+
+    __tablename__ = "planning_month"
+    __table_args__ = (
+        UniqueConstraint("establishment_id", "month"),
+        CheckConstraint("length(month) = 7", name="month_format"),
+        CheckConstraint(
+            "overtime_threshold_pct BETWEEN 0 AND 100", name="overtime_threshold_pct_range"
+        ),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    month: Mapped[str] = mapped_column(String(7))
+    overtime_threshold_pct: Mapped[int] = mapped_column(Integer)
+    manual_holidays: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+class SessionRow(Base):
+    """Session d'un mois : un type de cours (``course_type_id`` mis à nul si le type est
+    supprimé ensuite), son nom et ses horaires figés, ses dates de début et de fin."""
+
+    __tablename__ = "session"
+    __table_args__ = (
+        UniqueConstraint("planning_month_id", "course_type_id"),
+        CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),
+        CheckConstraint("length(weekdays) > 0", name="weekdays_not_empty"),
+        CheckConstraint(
+            "start_minute >= 0 AND end_minute <= 1440 AND end_minute > start_minute",
+            name="hours_range",
+        ),
+        CheckConstraint("session_weeks BETWEEN 1 AND 52", name="session_weeks_range"),
+        CheckConstraint("planned_minutes BETWEEN 1 AND 60000", name="planned_minutes_range"),
+        CheckConstraint("end_date >= start_date", name="end_after_start"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    planning_month_id: Mapped[int] = mapped_column(
+        ForeignKey("planning_month.id", ondelete="CASCADE")
+    )
+    course_type_id: Mapped[int | None] = mapped_column(
+        ForeignKey("course_type.id", ondelete="SET NULL")
+    )
+    name: Mapped[str] = mapped_column(String(40))
+    weekdays: Mapped[str] = mapped_column(String(11))
+    start_minute: Mapped[int] = mapped_column(Integer)
+    end_minute: Mapped[int] = mapped_column(Integer)
+    session_weeks: Mapped[int] = mapped_column(Integer)
+    planned_minutes: Mapped[int] = mapped_column(Integer)
+    start_date: Mapped[date_type] = mapped_column(Date)
+    end_date: Mapped[date_type] = mapped_column(Date)
+
+
+class MonthTeacherRow(Base):
+    """Professeur actif copié dans le mois : présence, niveaux, volume. Le professeur n'est
+    jamais supprimé (archivé, puis anonymisé, story 2.4) : sa ligne garde le mois lisible ;
+    seul l'« Annuler » d'une création le supprimerait, refusé tant qu'un mois le copie
+    (``NO ACTION``)."""
+
+    __tablename__ = "month_teacher"
+    __table_args__ = (
+        UniqueConstraint("planning_month_id", "teacher_id"),
+        CheckConstraint("length(allowed_levels) > 0", name="allowed_levels_not_empty"),
+        CheckConstraint("planned_minutes BETWEEN 60 AND 12000", name="planned_minutes_range"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    planning_month_id: Mapped[int] = mapped_column(
+        ForeignKey("planning_month.id", ondelete="CASCADE")
+    )
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("teacher.id"), index=True)
+    present: Mapped[bool] = mapped_column(Boolean)
+    allowed_levels: Mapped[str] = mapped_column(String(17))
+    preferred_levels: Mapped[str] = mapped_column(String(17))
+    planned_minutes: Mapped[int] = mapped_column(Integer)
+
+
+class MonthUnavailabilityRow(Base):
+    """Indisponibilité récurrente d'un professeur, propre au mois (mêmes règles que
+    ``weekly_unavailability``)."""
+
+    __tablename__ = "month_unavailability"
+    __table_args__ = (
+        CheckConstraint("weekday BETWEEN 1 AND 6", name="weekday_range"),
+        CheckConstraint(
+            "start_minute >= 420 AND end_minute <= 1320 AND end_minute > start_minute",
+            name="minutes_range",
+        ),
+        CheckConstraint(
+            "start_minute % 30 = 0 AND end_minute % 30 = 0", name="minutes_step"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    month_teacher_id: Mapped[int] = mapped_column(
+        ForeignKey("month_teacher.id", ondelete="CASCADE"), index=True
+    )
+    weekday: Mapped[int] = mapped_column(Integer)
+    start_minute: Mapped[int] = mapped_column(Integer)
+    end_minute: Mapped[int] = mapped_column(Integer)
+
+
+class MonthHolidayRow(Base):
+    """Jour férié ou jour travaillé exceptionnel effectif du mois, copié à la création."""
+
+    __tablename__ = "month_holiday"
+    __table_args__ = (
+        UniqueConstraint("planning_month_id", "date"),
+        CheckConstraint("kind = 'workday' OR length(trim(name)) > 0", name="name_not_empty"),
+        CheckConstraint("kind IN ('holiday', 'workday')", name="kind_known"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    establishment_id: Mapped[int] = mapped_column(
+        ForeignKey("establishment.id", ondelete="CASCADE")
+    )
+    planning_month_id: Mapped[int] = mapped_column(
+        ForeignKey("planning_month.id", ondelete="CASCADE")
+    )
+    date: Mapped[date_type] = mapped_column(Date)
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(Text)

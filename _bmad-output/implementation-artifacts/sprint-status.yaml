@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 19:03
-last_updated: 12-11-2026 15:58
+last_updated: 12-11-2026 16:50
 project: emploi du temps
 project_key: NOKEY
 tracking_system: file-system
@@ -59,7 +59,7 @@ development_status:
   epic-2-retrospective: optional
 
   epic-3: in-progress
-  3-1-créer-un-mois-et-ses-sessions: in-progress
+  3-1-créer-un-mois-et-ses-sessions: review
   3-2-composer-les-groupes-avec-des-noms-automatiques: backlog
   3-3-ajuster-les-professeurs-pour-le-mois: backlog
   3-4-voir-et-ajouter-les-absences-dans-le-mois: backlog

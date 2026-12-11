@@ -366,6 +366,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/establishments/{establishment_id}/planning-months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Months */
+        get: operations["list_planning_months"];
+        put?: never;
+        /** Create Month */
+        post: operations["create_planning_month"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/establishments/{establishment_id}/planning-months/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Month
+         * @description Sessions proposées pour chaque type de cours ; rien n'est enregistré.
+         */
+        post: operations["preview_planning_month"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/establishments/{establishment_id}/planning-months/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Month */
+        get: operations["get_planning_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/establishments/{establishment_id}/rooms": {
         parameters: {
             query?: never;
@@ -691,6 +746,18 @@ export interface components {
             start_minute: number;
         };
         /**
+         * CodeMessage
+         * @description Message ``{code, params}`` du catalogue.
+         */
+        CodeMessage: {
+            /** Code */
+            code: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * CoherenceResponse
          * @description Cohérence du volume avec les horaires : ``COHERENCE_OK {planned_minutes}`` ou
          *     l'avertissement ``VOLUME_INCOHERENT {planned_minutes, possible_minutes}``.
@@ -790,6 +857,32 @@ export interface components {
             weekdays: number[];
         };
         /**
+         * CreateBlocked
+         * @description « Créer un mois » désactivé : ``CREATION_MOIS_IMPOSSIBLE`` et ce qui manque.
+         */
+        CreateBlocked: {
+            /** Code */
+            code: string;
+            /** Missing */
+            missing: ("rooms" | "course_types" | "teachers")[];
+        };
+        /**
+         * CreateMonthRequest
+         * @description Mois ``AAAA-MM``, une session par type de cours coché ; ``manual_holidays`` : « Je
+         *     saisirai les jours fériés à la main » (année non chargée).
+         */
+        CreateMonthRequest: {
+            /**
+             * Manual Holidays
+             * @default false
+             */
+            manual_holidays: boolean;
+            /** Month */
+            month: string;
+            /** Sessions */
+            sessions: components["schemas"]["SessionStart"][];
+        };
+        /**
          * DeletedHolidayResponse
          * @description Date de la source supprimée (ligne grisée « Supprimé », bouton « Rétablir ») ;
          *     ``key`` (égale à ``date``) est à passer à ``DELETE /source/{day}/override``.
@@ -847,6 +940,23 @@ export interface components {
             logo_version: string | null;
             /** Name */
             name: string;
+        };
+        /**
+         * GenerateBlockedResponse
+         * @description Raison qui désactive « Générer le planning », et l'onglet à compléter.
+         */
+        GenerateBlockedResponse: {
+            /** Code */
+            code: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Tab
+             * @enum {string}
+             */
+            tab: "groupes" | "professeurs-du-mois" | "feries-et-rattrapages" | "planning";
         };
         /**
          * HealthResponse
@@ -948,6 +1058,18 @@ export interface components {
             days: -1 | 1;
         };
         /**
+         * HolidayStateResponse
+         * @description Jours fériés de l'année du mois : pays réglé, année déjà chargée.
+         */
+        HolidayStateResponse: {
+            /** Country Set */
+            country_set: boolean;
+            /** Loaded */
+            loaded: boolean;
+            /** Year */
+            year: number;
+        };
+        /**
          * HolidayUpdateRequest
          * @description Nom et jour (dans la même année).
          */
@@ -987,6 +1109,107 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** MonthListItem */
+        MonthListItem: {
+            /** Month */
+            month: string;
+            /** Session Count */
+            session_count: number;
+            /**
+             * Status
+             * @constant
+             */
+            status: "preparing";
+        };
+        /**
+         * MonthListResponse
+         * @description Mois du plus récent au plus ancien ; ``create_blocked`` nul si la création est permise.
+         */
+        MonthListResponse: {
+            create_blocked: components["schemas"]["CreateBlocked"] | null;
+            /** Months */
+            months: components["schemas"]["MonthListItem"][];
+        };
+        /** MonthResponse */
+        MonthResponse: {
+            generate_blocked: components["schemas"]["GenerateBlockedResponse"] | null;
+            /** Manual Holidays */
+            manual_holidays: boolean;
+            /** Month */
+            month: string;
+            /** Sessions */
+            sessions: components["schemas"]["MonthSessionResponse"][];
+            /**
+             * Status
+             * @constant
+             */
+            status: "preparing";
+            /** Tabs */
+            tabs: components["schemas"]["MonthTabResponse"][];
+        };
+        /**
+         * MonthSessionResponse
+         * @description Session figée à la création ; ``course_type_id`` nul si le type a été supprimé.
+         */
+        MonthSessionResponse: {
+            /** Course Type Id */
+            course_type_id: number | null;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** End Minute */
+            end_minute: number;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Planned Minutes */
+            planned_minutes: number;
+            /** Session Weeks */
+            session_weeks: number;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Start Minute */
+            start_minute: number;
+            /** Weekdays */
+            weekdays: number[];
+        };
+        /** MonthTabResponse */
+        MonthTabResponse: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "todo" | "done" | "warning" | "blocking";
+            summary: components["schemas"]["CodeMessage"];
+            /**
+             * Tab
+             * @enum {string}
+             */
+            tab: "groupes" | "professeurs-du-mois" | "feries-et-rattrapages" | "planning";
+        };
+        /** PreviewRequest */
+        PreviewRequest: {
+            /** Month */
+            month: string;
+            /** Starts */
+            starts?: components["schemas"]["SessionStart"][];
+        };
+        /** PreviewResponse */
+        PreviewResponse: {
+            /** Exists */
+            exists: boolean;
+            holidays: components["schemas"]["HolidayStateResponse"];
+            /** Month */
+            month: string;
+            /** Sessions */
+            sessions: components["schemas"]["SessionPreviewResponse"][];
         };
         /**
          * RegionResponse
@@ -1058,6 +1281,35 @@ export interface components {
             name: string;
         };
         /**
+         * SessionPreviewResponse
+         * @description Session proposée pour un type de cours ; ``error`` : ``SESSION_HORS_MOIS``.
+         */
+        SessionPreviewResponse: {
+            /** Course Type Id */
+            course_type_id: number;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** End Minute */
+            end_minute: number;
+            error: components["schemas"]["CodeMessage"] | null;
+            /** Name */
+            name: string;
+            /** Session Weeks */
+            session_weeks: number;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Start Minute */
+            start_minute: number;
+            /** Weekdays */
+            weekdays: number[];
+        };
+        /**
          * SessionResponse
          * @description Session en cours.
          */
@@ -1069,6 +1321,16 @@ export interface components {
             expires_at: string;
             /** Username */
             username: string;
+        };
+        /**
+         * SessionStart
+         * @description Date de début demandée pour un type de cours (absente : début par défaut).
+         */
+        SessionStart: {
+            /** Course Type Id */
+            course_type_id: number;
+            /** Start Date */
+            start_date?: string | null;
         };
         /**
          * SettingsRequest
@@ -2810,6 +3072,256 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_planning_months: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_planning_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMonthRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_planning_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_planning_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+                establishment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthResponse"];
+                };
             };
             /** @description Unauthorized */
             401: {

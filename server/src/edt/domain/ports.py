@@ -16,6 +16,7 @@ from edt.domain.establishment import (
     EstablishmentSettings,
 )
 from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
+from edt.domain.months import Month, MonthHolidaySnapshot, MonthSnapshot
 from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.unavailability import UnavailabilitySlot
 
@@ -517,6 +518,70 @@ class HolidayRepository(Protocol):
         """En une transaction, pour (pays, zone) : retire les corrections ``(date, manual)``
         de ``remove``, puis écrit celles d'``upsert`` (une seule par ``(date, manual)``, la
         nouvelle remplace l'ancienne)."""
+        ...
+
+
+# --- Mois de planification (story 3.1) ----------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class MonthSession:
+    """Session enregistrée d'un mois : horaires figés à la création. ``course_type_id`` est
+    nul si le type de cours a été supprimé depuis."""
+
+    id: int
+    course_type_id: int | None
+    name: str
+    weekdays: tuple[int, ...]
+    start_minute: int
+    end_minute: int
+    session_weeks: int
+    planned_minutes: int
+    start_date: date
+    end_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class MonthSummary:
+    """Ligne de la liste des mois."""
+
+    month: Month
+    session_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class PlanningMonth:
+    """Mois de planification, lu dans ses seules tables (AD-18)."""
+
+    id: int
+    month: Month
+    overtime_threshold_pct: int
+    manual_holidays: bool
+    sessions: tuple[MonthSession, ...]
+    teacher_count: int
+    holidays: tuple[MonthHolidaySnapshot, ...]
+
+
+class MonthExistsError(Exception):
+    """Ce mois existe déjà dans l'établissement."""
+
+
+class MonthRepository(Protocol):
+    """Chaque méthode ne voit que les mois de ``establishment_id``."""
+
+    def list(self, establishment_id: int) -> list[MonthSummary]:
+        """Mois du plus récent au plus ancien."""
+        ...
+
+    def exists(self, establishment_id: int, month: Month) -> bool: ...
+
+    def get(self, establishment_id: int, month: Month) -> PlanningMonth | None: ...
+
+    def create(
+        self, establishment_id: int, snapshot: MonthSnapshot, now: datetime
+    ) -> PlanningMonth:
+        """Écrit le mois et toute sa copie en une transaction, sous le verrou d'écriture ;
+        revérifie l'unicité du mois (lève :class:`MonthExistsError`, rien n'est écrit)."""
         ...
 
 

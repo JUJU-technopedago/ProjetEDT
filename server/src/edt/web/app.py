@@ -28,6 +28,7 @@ from edt.adapters.db.repositories import (
     SqlCourseTypeRepository,
     SqlEstablishmentRepository,
     SqlHolidayRepository,
+    SqlMonthRepository,
     SqlRoomRepository,
     SqlSessionRepository,
     SqlTeacherRepository,
@@ -40,6 +41,7 @@ from edt.application.auth import AuthService, SystemClock
 from edt.application.course_types import CourseTypeService
 from edt.application.establishments import EstablishmentService
 from edt.application.holidays import HolidayService
+from edt.application.months import MonthService
 from edt.application.rooms import RoomService
 from edt.application.teachers import TeacherService
 from edt.config import Settings, get_settings
@@ -52,6 +54,7 @@ from edt.web import (
     establishment_settings,
     establishments,
     holidays,
+    months,
     rooms,
     teachers,
 )
@@ -98,6 +101,7 @@ router.include_router(course_types.router)
 router.include_router(teachers.router)
 router.include_router(absences.router)
 router.include_router(holidays.router)
+router.include_router(months.router)
 
 
 async def _api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
@@ -193,6 +197,14 @@ def _lifespan(settings: Settings, holiday_transport: httpx.BaseTransport | None)
             holidays=holiday_repository,
             official=holiday_sources.official,
             fallback=holiday_sources.fallback,
+            clock=clock,
+        )
+        application.state.month_service = MonthService(
+            months=SqlMonthRepository(session_factory),
+            rooms=room_repository,
+            course_types=course_type_repository,
+            teachers=teacher_repository,
+            holidays=holiday_repository,
             clock=clock,
         )
         try:

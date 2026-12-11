@@ -95,6 +95,23 @@ class Code(StrEnum):
     # Deux absences d'un même professeur se recouvrent : ``params`` décrit l'absence existante.
     ABSENCE_CHEVAUCHEMENT = "ABSENCE_CHEVAUCHEMENT"
 
+    # Story 3.1 : mois de planification et sessions.
+    MOIS_INVALIDE = "MOIS_INVALIDE"
+    MOIS_DEJA_CREE = "MOIS_DEJA_CREE"
+    # ``params.missing`` : ``rooms``, ``course_types``, ``teachers`` (professeurs actifs).
+    CREATION_MOIS_IMPOSSIBLE = "CREATION_MOIS_IMPOSSIBLE"
+    AUCUNE_SESSION = "AUCUNE_SESSION"
+    # ``params`` : ``course_type`` (nom) et ``end_date`` (ISO).
+    SESSION_HORS_MOIS = "SESSION_HORS_MOIS"
+    # ``params`` : ``year`` et ``country_set`` (faux : pays non réglé, rien à charger).
+    JOURS_FERIES_NON_CHARGES = "JOURS_FERIES_NON_CHARGES"
+    # Résumés des onglets d'un mois et raison de « Générer le planning ».
+    ONGLET_MOIS_SESSIONS = "ONGLET_MOIS_SESSIONS"
+    ONGLET_MOIS_FERIES = "ONGLET_MOIS_FERIES"
+    ONGLET_MOIS_AUCUN_FERIE = "ONGLET_MOIS_AUCUN_FERIE"
+    ONGLET_MOIS_NON_GENERE = "ONGLET_MOIS_NON_GENERE"
+    GENERATION_GROUPES_MANQUANTS = "GENERATION_GROUPES_MANQUANTS"
+
     # Sauvegarde distante (story 1.5) : journalisés par le service ``backup``.
     SAUVEGARDE_ENVOI_ECHOUE = "SAUVEGARDE_ENVOI_ECHOUE"
     SAUVEGARDE_COPIE_ECHOUEE = "SAUVEGARDE_COPIE_ECHOUEE"

@@ -8,6 +8,7 @@ const signedIn = (establishments = [LYON]) =>
   mockApi({
     'GET /api/auth/session': () => json(200, SESSION),
     'GET /api/establishments': () => json(200, establishments),
+    'GET /api/establishments/1/planning-months': () => json(200, { months: [], create_blocked: null }),
   })
 
 function navLink(name: string) {
@@ -24,7 +25,7 @@ describe('coquille', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Mois de planification' })).toBeTruthy()
     expect(screen.getByTestId('location').textContent).toBe('/e/1/mois')
-    expect(screen.getByText('Aucun mois de planification.')).toBeTruthy()
+    expect(await screen.findByText('Aucun mois de planification.')).toBeTruthy()
     expect(navLink('Mois de planification').getAttribute('aria-current')).toBe('page')
     expect(navLink('Mois de planification').getAttribute('href')).toBe('/e/1/mois')
     expect(navLink('Établissement').getAttribute('aria-current')).toBeNull()

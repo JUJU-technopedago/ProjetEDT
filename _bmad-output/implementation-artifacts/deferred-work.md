@@ -74,3 +74,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-1-creer-un-mois-et-ses-sessions.md`
   summary: Story à créer dans l'epic 3 — ajouter ou retirer une session dans un mois déjà créé (avec la copie des horaires de son type de cours), et supprimer un mois en préparation.
   evidence: Décision 4B de Julien (2026-12-11) lors de la planification de la 3.1 : aucune story ne permettait de rattraper une session oubliée ; la 3.1 exige au moins une session à la création.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-1-creer-un-mois-et-ses-sessions.md`
+  summary: Tester (et au besoin resserrer) la création d'un mois face aux écritures concurrentes — branche `except IntegrityError` de `SqlMonthRepository.create` (409 attendu), professeur archivé ou type de cours supprimé entre l'instantané et l'écriture (lus hors du verrou).
+  evidence: maybe-false, medium si vrai. `_lock_for_write` sérialise les écritures et la course n'a pas été démontrée ; un test unitaire du dépôt avec un mois déjà présent, et un test d'archivage entre lecture et écriture, trancheraient.

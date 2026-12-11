@@ -14,7 +14,70 @@
     "pages": {
       "months": {
         "title": "Mois de planification",
-        "empty": "Aucun mois de planification."
+        "empty": "Aucun mois de planification.",
+        "emptyCreate": "Créer un mois.",
+        "loading": "Chargement des mois…",
+        "unavailable": "Mois de planification indisponibles. Réessayer plus tard.",
+        "listLabel": "Mois de planification, du plus récent au plus ancien",
+        "create": "Créer un mois",
+        "createBlocked": "Pour créer un mois, ajoutez d'abord {missing}.",
+        "missing": {
+          "rooms": "une salle",
+          "course_types": "un type de cours",
+          "teachers": "un professeur actif"
+        },
+        "completeEstablishment": "Compléter l'établissement",
+        "sessionCount": "{count, plural, one {# session} other {# sessions}}",
+        "status": {
+          "preparing": "En préparation"
+        },
+        "dialog": {
+          "title": "Créer un mois",
+          "description": "Choisir le mois civil et les types de cours qui s'y déroulent : une session par type coché.",
+          "month": "Mois",
+          "alreadyCreated": "Déjà créé",
+          "sessions": "Sessions",
+          "noCourseType": "Aucun type de cours.",
+          "start": "Début de {name}",
+          "startLabel": "Début",
+          "end": "Fin",
+          "endValue": "Fin : {date}",
+          "schedule": "{days} · {hours} · {weeks, plural, one {# semaine} other {# semaines}}",
+          "loading": "Calcul des sessions…",
+          "noSession": "Cocher au moins un type de cours.",
+          "holidaysMissing": "Les jours fériés de {year} ne sont pas chargés.",
+          "holidaysNoCountry": "Le pays de l'établissement n'est pas réglé : les jours fériés de {year} ne peuvent pas être chargés.",
+          "loadHolidays": "Charger les jours fériés de {year}",
+          "loadingHolidays": "Chargement des jours fériés…",
+          "manualHolidays": "Je saisirai les jours fériés à la main",
+          "submit": "Créer",
+          "submitting": "Création…",
+          "cancel": "Annuler",
+          "exists": "Ce mois de planification existe déjà.",
+          "courseTypeGone": "Un type de cours coché n'existe plus. Vérifier les sessions puis recommencer.",
+          "previewFailed": "Les sessions n'ont pas pu être calculées.",
+          "retry": "Réessayer"
+        },
+        "page": {
+          "tabsLabel": "Rubriques du mois",
+          "tabs": {
+            "groupes": "Groupes",
+            "professeurs-du-mois": "Professeurs du mois",
+            "feries-et-rattrapages": "Fériés et rattrapages",
+            "planning": "Planning"
+          },
+          "loading": "Chargement du mois…",
+          "unavailable": "Mois indisponible. Réessayer plus tard.",
+          "notFound": "Ce mois de planification est introuvable.",
+          "back": "Revenir aux mois de planification",
+          "generate": "Générer le planning",
+          "complete": "Compléter : {tab}",
+          "sessionName": "{name} · {month}",
+          "sessionDates": "Du {start} au {end}",
+          "sessionsLabel": "Sessions du mois",
+          "noGroups": "Aucun groupe pour l'instant.",
+          "manualHolidays": "Jours fériés saisis à la main : l'année n'était pas chargée à la création du mois."
+        }
       },
       "establishment": {
         "title": "Établissement",
@@ -419,6 +482,17 @@
     "PAS_HORAIRE_INCOMPATIBLE": "Passage à 1 h impossible : {count, plural, one {# professeur a} other {# professeurs ont}} une indisponibilité ou une absence à la demi-heure (archivés compris). Corriger d'abord leurs grilles ou leurs absences.",
     "ABSENCE_INVALIDE": "Absence invalide : des dates valides, des heures sur le pas de saisie de l'établissement, et une fin qui suit le début.",
     "ABSENCE_CHEVAUCHEMENT": "Ce professeur est déjà absent sur une partie de ces dates.",
+    "MOIS_INVALIDE": "Choisir un mois entre {min_year} et {max_year}.",
+    "MOIS_DEJA_CREE": "Ce mois de planification existe déjà.",
+    "CREATION_MOIS_IMPOSSIBLE": "Pour créer un mois, il faut au moins une salle, un type de cours et un professeur actif.",
+    "AUCUNE_SESSION": "Cocher au moins un type de cours.",
+    "SESSION_HORS_MOIS": "La session « {course_type} » sort du mois (fin le {end_date}). Choisir une autre date de début.",
+    "JOURS_FERIES_NON_CHARGES": "Les jours fériés de {year} ne sont pas chargés.",
+    "ONGLET_MOIS_SESSIONS": "{count, plural, one {# session} other {# sessions}}",
+    "ONGLET_MOIS_FERIES": "{count, plural, one {# jour férié} other {# jours fériés}}",
+    "ONGLET_MOIS_AUCUN_FERIE": "Aucun jour férié",
+    "ONGLET_MOIS_NON_GENERE": "Pas encore généré",
+    "GENERATION_GROUPES_MANQUANTS": "Ajoutez des groupes à chaque session.",
     "SAUVEGARDE_ENVOI_ECHOUE": "La sauvegarde n'a pas pu être envoyée vers le stockage distant.",
     "SAUVEGARDE_COPIE_ECHOUEE": "La copie chiffrée de la base n'a pas pu être faite.",
     "SAUVEGARDE_PURGE_ECHOUEE": "Les sauvegardes anciennes n'ont pas pu être supprimées."

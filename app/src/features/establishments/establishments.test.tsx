@@ -97,6 +97,7 @@ describe('résolution de /', () => {
       'GET /api/auth/session': () => json(200, SESSION),
       'GET /api/establishments': () =>
         fail ? json(500, { code: 'ERREUR_INTERNE', params: {}, details: [] }) : json(200, [LYON]),
+      'GET /api/establishments/1/planning-months': () => json(200, { months: [], create_blocked: null }),
     })
     const queryClient = renderWithProviders(<App />, { entry: '/e/1/mois' })
     await screen.findByRole('heading', { level: 1, name: 'Mois de planification' })

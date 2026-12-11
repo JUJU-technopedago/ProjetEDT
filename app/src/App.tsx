@@ -10,6 +10,7 @@ import { ChooseEstablishmentPage } from './features/establishments/ChooseEstabli
 import { EstablishmentRedirect } from './features/establishments/EstablishmentRedirect'
 import { EstablishmentScope } from './features/establishments/EstablishmentScope'
 import { establishmentPath, establishmentsQueryKey } from './features/establishments/establishments'
+import { MonthPage } from './features/months/MonthPage'
 import { MonthsPage } from './features/months/MonthsPage'
 import { NotFoundPage } from './features/shell/NotFoundPage'
 import { StandalonePage } from './features/shell/StandalonePage'
@@ -77,6 +78,7 @@ function App() {
         <Route path="e/:establishmentId" element={<EstablishmentScope />}>
           <Route index element={<Navigate to="mois" replace />} />
           <Route path="mois" element={<MonthsPage />} />
+          <Route path="mois/:month" element={<MonthPage />} />
           <Route path="etablissement" element={<EstablishmentPage />} />
           <Route path="*" element={<EstablishmentNotFound />} />
         </Route>

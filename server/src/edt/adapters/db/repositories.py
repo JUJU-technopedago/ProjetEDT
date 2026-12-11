@@ -1,7 +1,7 @@
 """Dépôts SQLAlchemy des ports ``AccountRepository``, ``SessionRepository``,
 ``EstablishmentRepository``, ``RoomRepository``, ``CourseTypeRepository``,
-``TeacherRepository`` (indisponibilités récurrentes comprises), ``AbsenceRepository`` et
-``HolidayRepository``."""
+``TeacherRepository`` (indisponibilités récurrentes comprises), ``AbsenceRepository``,
+``HolidayRepository`` et ``MonthRepository``."""
 
 from __future__ import annotations
 
@@ -21,7 +21,12 @@ from edt.adapters.db.models import (
     HolidayLoadRow,
     HolidayOverrideRow,
     HolidayRow,
+    MonthHolidayRow,
+    MonthTeacherRow,
+    MonthUnavailabilityRow,
+    PlanningMonthRow,
     RoomRow,
+    SessionRow,
     TeacherRow,
     WeeklyUnavailabilityRow,
 )
@@ -33,6 +38,7 @@ from edt.domain.establishment import (
     EstablishmentSettings,
 )
 from edt.domain.holidays import HolidayLoad, HolidayOverride, SourceHoliday
+from edt.domain.months import Month, MonthHolidaySnapshot, MonthSnapshot, parse_month
 from edt.domain.teachers import TeacherFields, TeacherState
 from edt.domain.unavailability import UnavailabilitySlot
 from edt.domain.ports import (
@@ -44,7 +50,11 @@ from edt.domain.ports import (
     CourseTypeNotFoundError,
     Establishment,
     EstablishmentMembers,
+    MonthExistsError,
+    MonthSession,
+    MonthSummary,
     NameTakenError,
+    PlanningMonth,
     RestoreConflictError,
     Room,
     RoomNotFoundError,
@@ -1114,3 +1124,165 @@ class SqlHolidayRepository:
                 )
                 for o in upsert
             )
+
+
+# --- Mois de planification (story 3.1) ----------------------------------------------------
+
+
+def _month_of(text_value: str) -> Month:
+    month = parse_month(text_value)
+    if month is None:
+        raise ValueError(f"mois enregistré illisible : {text_value!r}")
+    return month
+
+
+def _month_session(row: SessionRow) -> MonthSession:
+    return MonthSession(
+        id=row.id,
+        course_type_id=row.course_type_id,
+        name=row.name,
+        weekdays=tuple(int(day) for day in row.weekdays.split(",")),
+        start_minute=row.start_minute,
+        end_minute=row.end_minute,
+        session_weeks=row.session_weeks,
+        planned_minutes=row.planned_minutes,
+        start_date=row.start_date,
+        end_date=row.end_date,
+    )
+
+
+class SqlMonthRepository:
+    """Le mois ne lit que ses propres tables (AD-18)."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sf = session_factory
+
+    @staticmethod
+    def _row(s: Session, establishment_id: int, month: Month) -> PlanningMonthRow | None:
+        return s.scalar(
+            select(PlanningMonthRow).where(
+                PlanningMonthRow.establishment_id == establishment_id,
+                PlanningMonthRow.month == str(month),
+            )
+        )
+
+    @staticmethod
+    def _read(s: Session, row: PlanningMonthRow) -> PlanningMonth:
+        sessions = s.scalars(
+            select(SessionRow)
+            .where(SessionRow.planning_month_id == row.id)
+            .order_by(SessionRow.id)
+        ).all()
+        teacher_count = s.scalar(
+            select(func.count())
+            .select_from(MonthTeacherRow)
+            .where(MonthTeacherRow.planning_month_id == row.id)
+        ) or 0
+        holidays = s.scalars(
+            select(MonthHolidayRow)
+            .where(MonthHolidayRow.planning_month_id == row.id)
+            .order_by(MonthHolidayRow.date)
+        ).all()
+        return PlanningMonth(
+            id=row.id,
+            month=_month_of(row.month),
+            overtime_threshold_pct=row.overtime_threshold_pct,
+            manual_holidays=row.manual_holidays,
+            sessions=tuple(_month_session(session) for session in sessions),
+            teacher_count=teacher_count,
+            holidays=tuple(MonthHolidaySnapshot(h.date, h.name, h.kind) for h in holidays),
+        )
+
+    def list(self, establishment_id: int) -> list[MonthSummary]:
+        with self._sf() as s:
+            rows = s.execute(
+                select(PlanningMonthRow.month, func.count(SessionRow.id))
+                .outerjoin(SessionRow, SessionRow.planning_month_id == PlanningMonthRow.id)
+                .where(PlanningMonthRow.establishment_id == establishment_id)
+                .group_by(PlanningMonthRow.id)
+                .order_by(PlanningMonthRow.month.desc())
+            ).all()
+            return [MonthSummary(_month_of(month), count) for month, count in rows]
+
+    def exists(self, establishment_id: int, month: Month) -> bool:
+        with self._sf() as s:
+            return self._row(s, establishment_id, month) is not None
+
+    def get(self, establishment_id: int, month: Month) -> PlanningMonth | None:
+        with self._sf() as s:
+            row = self._row(s, establishment_id, month)
+            return None if row is None else self._read(s, row)
+
+    def create(
+        self, establishment_id: int, snapshot: MonthSnapshot, now: datetime
+    ) -> PlanningMonth:
+        try:
+            with self._sf.begin() as s:
+                _lock_for_write(s)
+                if self._row(s, establishment_id, snapshot.month) is not None:
+                    raise MonthExistsError(str(snapshot.month))
+                row = PlanningMonthRow(
+                    establishment_id=establishment_id,
+                    month=str(snapshot.month),
+                    overtime_threshold_pct=snapshot.overtime_threshold_pct,
+                    manual_holidays=snapshot.manual_holidays,
+                    created_at=now,
+                )
+                s.add(row)
+                s.flush()
+                s.add_all(
+                    SessionRow(
+                        establishment_id=establishment_id,
+                        planning_month_id=row.id,
+                        course_type_id=session.course_type_id,
+                        name=session.name,
+                        weekdays=_weekdays_text(session.weekdays),
+                        start_minute=session.start_minute,
+                        end_minute=session.end_minute,
+                        session_weeks=session.session_weeks,
+                        planned_minutes=session.planned_minutes,
+                        start_date=session.start_date,
+                        end_date=session.end_date,
+                    )
+                    for session in snapshot.sessions
+                )
+                for teacher in snapshot.teachers:
+                    teacher_row = MonthTeacherRow(
+                        establishment_id=establishment_id,
+                        planning_month_id=row.id,
+                        teacher_id=teacher.teacher_id,
+                        present=teacher.present,
+                        allowed_levels=",".join(teacher.allowed_levels),
+                        preferred_levels=",".join(teacher.preferred_levels),
+                        planned_minutes=teacher.planned_minutes,
+                    )
+                    s.add(teacher_row)
+                    s.flush()
+                    s.add_all(
+                        MonthUnavailabilityRow(
+                            establishment_id=establishment_id,
+                            month_teacher_id=teacher_row.id,
+                            weekday=slot.weekday,
+                            start_minute=slot.start_minute,
+                            end_minute=slot.end_minute,
+                        )
+                        for slot in teacher.unavailability
+                    )
+                s.add_all(
+                    MonthHolidayRow(
+                        establishment_id=establishment_id,
+                        planning_month_id=row.id,
+                        date=holiday.date,
+                        name=holiday.name,
+                        kind=holiday.kind,
+                    )
+                    for holiday in snapshot.holidays
+                )
+                s.flush()
+                return self._read(s, row)
+        except IntegrityError:
+            # Course perdue contre une autre création du même mois ; sinon (professeur ou
+            # type de cours disparu depuis l'instantané) l'erreur remonte telle quelle.
+            if self.exists(establishment_id, snapshot.month):
+                raise MonthExistsError(str(snapshot.month)) from None
+            raise
